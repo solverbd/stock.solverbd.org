@@ -22,3 +22,7 @@ yarn-error.log
 # ---- Generated download archives / python caches ----
 /*.zip
 __pycache__/
+
+# ---- Generated download archives / python caches ----
+/*.zip
+__pycache__/
