@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Work order files linked to parties and bills')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="sc-filter-bar">
+            <div class="form-group flex-grow-1" style="max-width:280px">
+              <label class="form-label">Search</label>
+              <input type="text" class="form-control" id="fSearch" placeholder="WO no, party, title...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Status</label>
+              <select class="form-select" id="fStatus">
+                <option value="">All</option><option value="OPEN">Open</option><option value="IN_PROGRESS">In Progress</option>
+                <option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option>
+              </select>
+            </div>
+            <div class="form-group"><label class="form-label">From</label><input type="date" class="form-control" id="fFrom"></div>
+            <div class="form-group"><label class="form-label">To</label><input type="date" class="form-control" id="fTo"></div>
+            <button class="btn btn-primary" onclick="loadList(0)"><i class="bi bi-search"></i> Filter</button>
+            <button class="btn btn-light ms-auto" onclick="openForm(null)"><i class="bi bi-plus-lg"></i> New Work Order</button>
+          </div>
+        </div>
+      </div>
+      <div class="sc-card">
+        <div class="table-responsive"><table class="sc-table">
+          <thead><tr><th>WO No</th><th>Date</th><th>Party</th><th>Title</th><th>File</th><th>Status</th><th>Billed</th><th class="text-end">Actions</th></tr></thead>
+          <tbody id="tbody"><tr><td colspan="8" class="sc-loading">Loading...</td></tr></tbody>
+        </table></div>
+        <div class="p-2 border-top" id="pager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="modal fade" id="woModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content border-0" style="border-radius:14px">
+      <div class="modal-header"><h5 class="modal-title fw-bold" id="modalTitle">New Work Order</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <form id="woForm">
+          <input type="hidden" name="id">
+          <div class="row g-3">
+            <div class="col-md-5"><label class="form-label">Party *</label><select class="form-select" name="partyId" id="partySelect" required></select></div>
+            <div class="col-md-3"><label class="form-label">Date</label><input type="date" class="form-control" name="workOrderDate"></div>
+            <div class="col-md-4"><label class="form-label">Status</label>
+              <select class="form-select" name="status"><option value="OPEN">Open</option><option value="IN_PROGRESS">In Progress</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select>
+            </div>
+            <div class="col-md-8"><label class="form-label">Title</label><input type="text" class="form-control" name="title" maxlength="200"></div>
+            <div class="col-md-4"><label class="form-label">Expected Delivery</label><input type="date" class="form-control" name="expectedDeliveryDate"></div>
+            <div class="col-12"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="2" maxlength="1000"></textarea></div>
+            <div class="col-md-8"><label class="form-label">Work Order File <span id="fileReq">*</span></label><input type="file" class="form-control" name="file" id="woFile" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx"></div>
+            <div class="col-md-4"><label class="form-label">Authorized By</label><select class="form-select" name="authorizedById" id="authoritySelect"><option value="">— None —</option></select></div>
+            <div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="500"></textarea></div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="saveWo()"><i class="bi bi-check2"></i> Save Work Order</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  let modal, currentPage = 0;
+  const form = document.getElementById('woForm');
+  document.addEventListener('DOMContentLoaded', async () => {
+    modal = new bootstrap.Modal(document.getElementById('woModal'));
+    document.getElementById('fSearch').addEventListener('keyup', App.debounce(() => loadList(0), 350));
+    ['fStatus','fFrom','fTo'].forEach(id => document.getElementById(id).addEventListener('change', () => loadList(0)));
+    try {
+      const parties = await App.api('/api/parties/options');
+      document.getElementById('partySelect').innerHTML = '<option value="">Select party...</option>' +
+        parties.map(p => `<option value="${p.id}">${App.escapeHtml(p.name)} (${App.escapeHtml(p.code)})</option>`).join('');
+      const auths = await App.api('/api/settings/authorities/options');
+      document.getElementById('authoritySelect').innerHTML += auths.map(a => `<option value="${a.id}">${App.escapeHtml(a.name)}</option>`).join('');
+    } catch (e) {}
+    loadList(0);
+  });
+  async function loadList(page) {
+    currentPage = page;
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '<tr><td colspan="8" class="sc-loading">Loading...</td></tr>';
+    try {
+      const res = await App.api('/api/work-orders' + App.qs({
+        search: document.getElementById('fSearch').value, status: document.getElementById('fStatus').value,
+        from: document.getElementById('fFrom').value, to: document.getElementById('fTo').value, page, size: 10
+      }));
+      tbody.innerHTML = res.content.length ? res.content.map(w => `<tr>
+        <td class="fw-semibold">${App.escapeHtml(w.workOrderNo)}</td>
+        <td>${App.formatDate(w.workOrderDate)}</td>
+        <td>${App.escapeHtml(w.partyName)}</td>
+        <td>${App.escapeHtml(w.title || '—')}</td>
+        <td>${w.fileName ? `<a href="/uploads/${w.filePath}" target="_blank" title="${App.escapeHtml(w.fileName)}"><i class="bi bi-paperclip"></i> View</a>` : '—'}</td>
+        <td>${App.statusPill(w.status)}</td>
+        <td>${w.billed ? '<span class="sc-pill green">Yes</span>' : '<span class="sc-pill amber">No</span>'}</td>
+        <td class="text-end" style="white-space:nowrap">
+          <button class="btn btn-sm btn-light btn-icon" title="Edit" onclick='openForm(${JSON.stringify(w).replace(/'/g, "&#39;")})'><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-light btn-icon" title="Upload new file" onclick="uploadFile(${w.id})"><i class="bi bi-upload"></i></button>
+          ${!w.billed ? `<button class="btn btn-sm btn-light btn-icon text-danger" title="Delete" onclick="removeWo(${w.id})"><i class="bi bi-trash"></i></button>` : ''}
+        </td>
+      </tr>`).join('') : '<tr><td colspan="8" class="sc-empty"><i class="bi bi-clipboard-check"></i>No work orders found</td></tr>';
+      App.renderPagination('pager', res, loadList);
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="8" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; }
+  }
+  function openForm(w) {
+    form.reset();
+    document.getElementById('modalTitle').textContent = w ? 'Edit Work Order' : 'New Work Order';
+    document.getElementById('fileReq').style.display = w ? 'none' : '';
+    if (w) {
+      form.querySelector('[name=id]').value = w.id;
+      form.querySelector('[name=partyId]').value = w.partyId || '';
+      form.querySelector('[name=workOrderDate]').value = w.workOrderDate || '';
+      form.querySelector('[name=status]').value = w.status || 'OPEN';
+      form.querySelector('[name=title]').value = w.title || '';
+      form.querySelector('[name=description]').value = w.description || '';
+      form.querySelector('[name=expectedDeliveryDate]').value = w.expectedDeliveryDate || '';
+      form.querySelector('[name=authorizedById]').value = w.authorizedById || '';
+      form.querySelector('[name=notes]').value = w.notes || '';
+    } else {
+      form.querySelector('[name=id]').value = '';
+      form.querySelector('[name=workOrderDate]').value = App.todayIso();
+    }
+    modal.show();
+  }
+  async function saveWo() {
+    const raw = App.serializeForm(form);
+    const data = {
+      partyId: Number(raw.partyId),
+      workOrderDate: raw.workOrderDate || null,
+      title: raw.title || null,
+      description: raw.description || null,
+      expectedDeliveryDate: raw.expectedDeliveryDate || null,
+      status: raw.status,
+      notes: raw.notes || null,
+      authorizedById: raw.authorizedById ? Number(raw.authorizedById) : null
+    };
+    const fd = new FormData();
+    fd.append('data', new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    const fi = document.getElementById('woFile');
+    if (!raw.id && !fi.files.length) { App.toast('A work order file is required.', 'warning'); return; }
+    if (fi.files.length) fd.append('file', fi.files[0]);
+    try {
+      if (raw.id) await App.api(`/api/work-orders/${raw.id}`, { method: 'PUT', body: fd });
+      else await App.api('/api/work-orders', { method: 'POST', body: fd });
+      modal.hide(); App.toast('Work order saved.', 'success'); loadList(currentPage);
+    } catch (e) { App.toast(e.message, 'danger'); }
+  }
+  function uploadFile(id) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx';
+    inp.onchange = async () => {
+      if (!inp.files.length) return;
+      const fd = new FormData();
+      fd.append('file', inp.files[0]);
+      try { await App.api(`/api/work-orders/${id}/file`, { method: 'POST', body: fd }); App.toast('File uploaded.', 'success'); loadList(currentPage); }
+      catch (e) { App.toast(e.message, 'danger'); }
+    };
+    inp.click();
+  }
+  async function removeWo(id) {
+    if (!await App.confirmDialog('Delete work order?', 'Only unlinked work orders can be deleted.', 'Delete', 'btn-danger')) return;
+    try { await App.api(`/api/work-orders/${id}/delete`, { method: 'POST' }); App.toast('Work order deleted.', 'success'); loadList(currentPage); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+</script>
+</body>
+</html>

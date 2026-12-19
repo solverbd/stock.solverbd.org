@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Prepared quotations and their approval status')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="sc-filter-bar">
+            <div class="form-group flex-grow-1" style="max-width:280px">
+              <label class="form-label">Search</label>
+              <input type="text" class="form-control" id="fSearch" placeholder="Quotation no, party...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Status</label>
+              <select class="form-select" id="fStatus">
+                <option value="">All</option>
+                <option value="DRAFT">Draft</option>
+                <option value="SENT">Sent</option>
+                <option value="ACCEPTED">Accepted</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="EXPIRED">Expired</option>
+              </select>
+            </div>
+            <div class="form-group"><label class="form-label">From</label><input type="date" class="form-control" id="fFrom"></div>
+            <div class="form-group"><label class="form-label">To</label><input type="date" class="form-control" id="fTo"></div>
+            <button class="btn btn-primary" onclick="loadList(0)"><i class="bi bi-search"></i> Filter</button>
+            <a th:href="@{/quotations/new}" class="btn btn-light ms-auto"><i class="bi bi-plus-lg"></i> New Quotation</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="sc-card">
+        <div class="table-responsive"><table class="sc-table">
+          <thead><tr>
+            <th>Quotation No</th><th>Date</th><th>Party</th><th>Subject</th>
+            <th class="num">Total</th><th>Status</th><th class="text-end">Actions</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="7" class="sc-loading">Loading...</td></tr></tbody>
+        </table></div>
+        <div class="p-2 border-top" id="pager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  let currentPage = 0;
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('fSearch').addEventListener('keyup', App.debounce(() => loadList(0), 350));
+    ['fStatus','fFrom','fTo'].forEach(id => document.getElementById(id).addEventListener('change', () => loadList(0)));
+    loadList(0);
+  });
+  async function loadList(page) {
+    currentPage = page;
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '<tr><td colspan="7" class="sc-loading">Loading...</td></tr>';
+    try {
+      const res = await App.api('/api/quotations' + App.qs({
+        search: document.getElementById('fSearch').value,
+        status: document.getElementById('fStatus').value,
+        from: document.getElementById('fFrom').value,
+        to: document.getElementById('fTo').value, page, size: 10
+      }));
+      tbody.innerHTML = res.content.length ? res.content.map(q => `<tr>
+        <td class="fw-semibold">${App.escapeHtml(q.quotationNo)}</td>
+        <td>${App.formatDate(q.quotationDate)}</td>
+        <td>${App.escapeHtml(q.partyName)}</td>
+        <td>${App.escapeHtml(q.subject || '—')}</td>
+        <td class="num fw-bold">${App.formatMoney(q.totalAmount)}</td>
+        <td>${App.statusPill(q.status)}</td>
+        <td class="text-end" style="white-space:nowrap">
+          <a href="/quotations/${q.id}" target="_blank" class="btn btn-sm btn-light btn-icon" title="Print"><i class="bi bi-printer"></i></a>
+          <a href="/quotations/${q.id}/edit" class="btn btn-sm btn-light btn-icon" title="Edit"><i class="bi bi-pencil"></i></a>
+          <button class="btn btn-sm btn-light btn-icon" title="Change status" onclick="changeStatus(${q.id},'${q.quotationNo}', '${q.status}')"><i class="bi bi-arrow-repeat"></i></button>
+          <button class="btn btn-sm btn-light btn-icon text-danger" title="Delete" onclick="removeQuotation(${q.id})"><i class="bi bi-trash"></i></button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="7" class="sc-empty"><i class="bi bi-file-earmark-text"></i>No quotations found</td></tr>';
+      App.renderPagination('pager', res, loadList);
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; }
+  }
+  async function changeStatus(id, no, current) {
+    const next = prompt(`New status for ${no} (DRAFT/SENT/ACCEPTED/REJECTED/EXPIRED):`, current);
+    if (!next) return;
+    try {
+      await App.api(`/api/quotations/${id}/status`, { method: 'POST', body: { status: next.toUpperCase() } });
+      App.toast('Status updated.', 'success'); loadList(currentPage);
+    } catch (e) { App.toast(e.message, 'danger'); }
+  }
+  async function removeQuotation(id) {
+    if (!await App.confirmDialog('Delete quotation?', 'The quotation will be hidden from the list.', 'Delete', 'btn-danger')) return;
+    try { await App.api(`/api/quotations/${id}`, { method: 'DELETE' }); App.toast('Quotation deleted.', 'success'); loadList(currentPage); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Parcel / consignment tracking')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="sc-filter-bar">
+            <div class="form-group flex-grow-1" style="max-width:300px">
+              <label class="form-label">Search</label>
+              <input type="text" class="form-control" id="fSearch" placeholder="Parcel no, party...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Status</label>
+              <select class="form-select" id="fStatus">
+                <option value="">All statuses</option>
+                <option value="IN_STOCK">In Stock</option>
+                <option value="IN_TRANSIT">In Transit</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="RETURNED">Returned</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">From</label>
+              <input type="date" class="form-control" id="fFrom">
+            </div>
+            <div class="form-group">
+              <label class="form-label">To</label>
+              <input type="date" class="form-control" id="fTo">
+            </div>
+            <button class="btn btn-primary" onclick="loadList(0)"><i class="bi bi-search"></i> Filter</button>
+            <button class="btn btn-light ms-auto" onclick="openForm(null)"><i class="bi bi-plus-lg"></i> New Parcel</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sc-card">
+        <div class="table-responsive"><table class="sc-table">
+          <thead><tr>
+            <th>Parcel No</th><th>Date</th><th>Party</th><th>Description</th>
+            <th class="num">Qty</th><th class="num">Weight</th><th class="num">Amount</th><th>Status</th><th class="text-end">Actions</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="9" class="sc-loading">Loading...</td></tr></tbody>
+        </table></div>
+        <div class="p-2 border-top" id="pager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="modal fade" id="parcelModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content border-0" style="border-radius:14px">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="modalTitle">New Parcel</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="parcelForm">
+          <input type="hidden" name="id">
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label">Party *</label>
+              <select class="form-select" name="partyId" id="partySelect" required></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Parcel Date</label>
+              <input type="date" class="form-control" name="parcelDate">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Description</label>
+              <textarea class="form-control" name="description" rows="2" maxlength="500"></textarea>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Quantity *</label>
+              <input type="number" step="0.01" min="0" class="form-control" name="quantity" value="1" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Weight *</label>
+              <input type="number" step="0.01" min="0" class="form-control" name="weight" value="0" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Amount *</label>
+              <input type="number" step="0.01" min="0" class="form-control" name="amount" value="0" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Status</label>
+              <select class="form-select" name="status">
+                <option value="IN_STOCK">In Stock</option>
+                <option value="IN_TRANSIT">In Transit</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="RETURNED">Returned</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">Delivery Date</label>
+              <input type="date" class="form-control" name="deliveryDate">
+            </div>
+            <div class="col-md-8">
+              <label class="form-label">Received By</label>
+              <input type="text" class="form-control" name="receivedBy" maxlength="120">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Notes</label>
+              <textarea class="form-control" name="notes" rows="2" maxlength="500"></textarea>
+            </div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="saveParcel()"><i class="bi bi-check2"></i> Save Parcel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  let modal, currentPage = 0, parties = [];
+  const form = document.getElementById('parcelForm');
+  document.addEventListener('DOMContentLoaded', async () => {
+    modal = new bootstrap.Modal(document.getElementById('parcelModal'));
+    document.getElementById('fSearch').addEventListener('keyup', App.debounce(() => loadList(0), 350));
+    ['fStatus','fFrom','fTo'].forEach(id => document.getElementById(id).addEventListener('change', () => loadList(0)));
+    try { parties = await App.api('/api/parties/options'); } catch (e) {}
+    const sel = document.getElementById('partySelect');
+    sel.innerHTML = parties.map(p => `<option value="${p.id}">${App.escapeHtml(p.name)} (${App.escapeHtml(p.code)})</option>`).join('');
+    loadList(0);
+  });
+  async function loadList(page) {
+    currentPage = page;
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '<tr><td colspan="9" class="sc-loading">Loading...</td></tr>';
+    try {
+      const res = await App.api('/api/parcels' + App.qs({
+        search: document.getElementById('fSearch').value,
+        status: document.getElementById('fStatus').value,
+        from: document.getElementById('fFrom').value,
+        to: document.getElementById('fTo').value, page, size: 10
+      }));
+      tbody.innerHTML = res.content.length ? res.content.map(p => `<tr>
+        <td class="fw-semibold">${App.escapeHtml(p.parcelNo)}</td>
+        <td>${App.formatDate(p.parcelDate)}</td>
+        <td>${App.escapeHtml(p.partyName)}</td>
+        <td style="max-width:220px" class="text-truncate">${App.escapeHtml(p.description || '—')}</td>
+        <td class="num">${App.formatNumber(p.quantity)}</td>
+        <td class="num">${App.formatNumber(p.weight)}</td>
+        <td class="num fw-semibold">${App.formatMoney(p.amount)}</td>
+        <td>${App.statusPill(p.status)}</td>
+        <td class="text-end" style="white-space:nowrap">
+          <button class="btn btn-sm btn-light btn-icon" onclick='openForm(${JSON.stringify(p).replace(/'/g, "&#39;")})'><i class="bi bi-pencil"></i></button>
+          <button class="btn btn-sm btn-light btn-icon" onclick="toggleParcel(${p.id})"><i class="bi bi-power"></i></button>
+        </td>
+      </tr>`).join('') : '<tr><td colspan="9" class="sc-empty"><i class="bi bi-boxes"></i>No parcels found</td></tr>';
+      App.renderPagination('pager', res, loadList);
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="9" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; }
+  }
+  function openForm(p) {
+    form.reset();
+    form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    document.getElementById('modalTitle').textContent = p ? 'Edit Parcel' : 'New Parcel';
+    form.querySelector('[name=quantity]').value = 1;
+    form.querySelector('[name=weight]').value = 0;
+    form.querySelector('[name=amount]').value = 0;
+    form.querySelector('[name=status]').value = 'IN_STOCK';
+    if (p) {
+      ['id','partyId','parcelDate','description','quantity','weight','amount','status','deliveryDate','receivedBy','notes'].forEach(k => {
+        const el = form.querySelector(`[name=${k}]`);
+        if (el) el.value = p[k] ?? '';
+      });
+    } else form.querySelector('[name=id]').value = '';
+    modal.show();
+  }
+  async function saveParcel() {
+    const data = App.serializeForm(form);
+    ['partyId'].forEach(k => data[k] = data[k] ? Number(data[k]) : null);
+    ['quantity','weight','amount'].forEach(k => data[k] = Number(data[k] || 0));
+    ['parcelDate','deliveryDate'].forEach(k => { if (!data[k]) delete data[k]; });
+    try {
+      if (data.id) await App.api(`/api/parcels/${data.id}`, { method: 'PUT', body: data });
+      else await App.api('/api/parcels', { method: 'POST', body: data });
+      modal.hide(); App.toast('Parcel saved.', 'success'); loadList(currentPage);
+    } catch (e) { App.showFieldErrors(form, e); }
+  }
+  async function toggleParcel(id) {
+    if (!await App.confirmDialog('Toggle parcel?', 'Activate or deactivate this parcel.')) return;
+    try { await App.api(`/api/parcels/${id}/toggle`, { method: 'POST' }); App.toast('Status updated.', 'success'); loadList(currentPage); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+</script>
+</body>
+</html>

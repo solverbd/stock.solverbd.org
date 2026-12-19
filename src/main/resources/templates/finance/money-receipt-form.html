@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Record a payment and allocate it against outstanding bills')}"></div>
+    <main class="sc-content">
+      <form id="receiptForm">
+        <div class="sc-card mb-3">
+          <div class="sc-card-head">
+            <h2><i class="bi bi-wallet2 me-1 text-primary"></i> Receipt Details</h2>
+            <a th:href="@{/money-receipts}" class="btn btn-sm btn-sc-soft"><i class="bi bi-arrow-left"></i> Back</a>
+          </div>
+          <div class="sc-card-body">
+            <div class="row g-3">
+              <div class="col-md-4"><label class="form-label">Party *</label><select class="form-select" name="partyId" id="partySelect" required></select></div>
+              <div class="col-md-2"><label class="form-label">Receipt Date</label><input type="date" class="form-control" name="receiptDate"></div>
+              <div class="col-md-2"><label class="form-label">Amount *</label><input type="number" step="0.01" min="0.01" class="form-control" name="amount" id="amountInput" required></div>
+              <div class="col-md-2"><label class="form-label">Method</label>
+                <select class="form-select" name="paymentMethod"><option value="CASH">Cash</option><option value="BANK">Bank</option><option value="MOBILE_BANKING">Mobile Banking</option><option value="CHEQUE">Cheque</option></select>
+              </div>
+              <div class="col-md-2"><label class="form-label">Reference No</label><input type="text" class="form-control" name="referenceNo" maxlength="80"></div>
+              <div class="col-md-3"><label class="form-label">Authorized By</label><select class="form-select" name="authorizedById" id="authoritySelect"><option value="">— None —</option></select></div>
+              <div class="col-md-9"><label class="form-label">Notes</label><input type="text" class="form-control" name="notes" maxlength="500"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sc-card mb-3">
+          <div class="sc-card-head">
+            <h2><i class="bi bi-link-45deg me-1 text-primary"></i> Allocate to Due Bills</h2>
+            <span class="text-muted" style="font-size:.78rem">Allocated: <strong id="allocatedTotal">0.00</strong> / Receipt: <strong id="receiptTotal">0.00</strong> • Unallocated: <strong id="unallocatedTotal">0.00</strong></span>
+          </div>
+          <div class="table-responsive"><table class="sc-table">
+            <thead><tr><th>Bill No</th><th>Date</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Due</th><th style="width:170px">Allocate Amount</th></tr></thead>
+            <tbody id="billsBody"><tr><td colspan="6" class="sc-empty"><i class="bi bi-receipt"></i>Select a party to see due bills</td></tr></tbody>
+          </table></div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2 mb-4">
+          <a th:href="@{/money-receipts}" class="btn btn-light">Cancel</a>
+          <button type="submit" class="btn btn-primary btn-lg"><i class="bi bi-check2-circle"></i> Save Receipt</button>
+        </div>
+      </form>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:inline="javascript">
+  const RECEIPT_ID = /*[[${receiptId}]]*/ null;
+</script>
+<script>
+  let dueBills = [];
+  const form = document.getElementById('receiptForm');
+  document.addEventListener('DOMContentLoaded', async () => {
+    form.addEventListener('submit', save);
+    document.getElementById('partySelect').addEventListener('change', () => loadDueBills());
+    document.getElementById('amountInput').addEventListener('input', recalc);
+    try {
+      const [parties, auths] = await Promise.all([App.api('/api/parties/options'), App.api('/api/settings/authorities/options')]);
+      document.getElementById('partySelect').innerHTML = '<option value="">Select party...</option>' +
+        parties.map(p => `<option value="${p.id}">${App.escapeHtml(p.name)} (${App.escapeHtml(p.code)})</option>`).join('');
+      document.getElementById('authoritySelect').innerHTML += auths.map(a => `<option value="${a.id}">${App.escapeHtml(a.name)}</option>`).join('');
+    } catch (e) {}
+    if (RECEIPT_ID) {
+      try {
+        const r = await App.api('/api/money-receipts/' + RECEIPT_ID);
+        form.querySelector('[name=partyId]').value = r.partyId;
+        form.querySelector('[name=receiptDate]').value = r.receiptDate || '';
+        form.querySelector('[name=amount]').value = r.amount;
+        form.querySelector('[name=paymentMethod]').value = r.paymentMethod || 'CASH';
+        form.querySelector('[name=referenceNo]').value = r.referenceNo || '';
+        form.querySelector('[name=authorizedById]').value = r.authorizedById || '';
+        form.querySelector('[name=notes]').value = r.notes || '';
+        await loadDueBills(r.allocations || []);
+      } catch (e) { App.toast(e.message, 'danger'); }
+    } else {
+      form.querySelector('[name=receiptDate]').value = App.todayIso();
+    }
+    recalc();
+  });
+
+  async function loadDueBills(existing = []) {
+    const partyId = document.getElementById('partySelect').value;
+    const tbody = document.getElementById('billsBody');
+    if (!partyId) { tbody.innerHTML = '<tr><td colspan="6" class="sc-empty"><i class="bi bi-receipt"></i>Select a party to see due bills</td></tr>'; dueBills = []; recalc(); return; }
+    tbody.innerHTML = '<tr><td colspan="6" class="sc-loading">Loading...</td></tr>';
+    const allocMap = {};
+    (existing || []).forEach(a => allocMap[a.billId] = a.amount);
+    // For edits, add back amounts already allocated on this receipt so the bill becomes selectable again
+    try {
+      dueBills = await App.api('/api/money-receipts/due-bills?partyId=' + partyId);
+      tbody.innerHTML = dueBills.length ? dueBills.map(b => `<tr data-bill="${b.id}" data-due="${b.dueAmount}">
+        <td class="fw-semibold">${App.escapeHtml(b.billNo)}</td>
+        <td>${App.formatDate(b.billDate)}</td>
+        <td class="num">${App.formatMoney(b.totalAmount)}</td>
+        <td class="num">${App.formatMoney(b.paidAmount)}</td>
+        <td class="num fw-bold text-danger">${App.formatMoney(b.dueAmount)}</td>
+        <td><input type="number" step="0.01" min="0" max="${b.dueAmount}" class="form-control form-control-sm text-end alloc-input" value="${allocMap[b.id] ?? ''}" placeholder="0.00"></td>
+      </tr>`).join('') : '<tr><td colspan="6" class="sc-empty"><i class="bi bi-check-circle"></i>No due bills for this party</td></tr>';
+      tbody.querySelectorAll('.alloc-input').forEach(i => i.addEventListener('input', recalc));
+      recalc();
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; }
+  }
+
+  function recalc() {
+    let allocated = 0;
+    document.querySelectorAll('.alloc-input').forEach(i => allocated += Number(i.value || 0));
+    const receipt = Number(document.getElementById('amountInput').value || 0);
+    document.getElementById('allocatedTotal').textContent = App.formatMoney(allocated);
+    document.getElementById('receiptTotal').textContent = App.formatMoney(receipt);
+    const unalloc = receipt - allocated;
+    const un = document.getElementById('unallocatedTotal');
+    un.textContent = App.formatMoney(unalloc);
+    un.className = unalloc < 0 ? 'text-danger' : 'text-success';
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    const raw = App.serializeForm(form);
+    const allocations = [];
+    document.querySelectorAll('#billsBody tr[data-bill]').forEach(tr => {
+      const v = Number(tr.querySelector('.alloc-input').value || 0);
+      if (v > 0) allocations.push({ billId: Number(tr.dataset.bill), amount: v });
+    });
+    const body = {
+      partyId: Number(raw.partyId),
+      receiptDate: raw.receiptDate || null,
+      amount: Number(raw.amount),
+      paymentMethod: raw.paymentMethod,
+      referenceNo: raw.referenceNo || null,
+      notes: raw.notes || null,
+      authorizedById: raw.authorizedById ? Number(raw.authorizedById) : null,
+      allocations
+    };
+    try {
+      let saved;
+      if (RECEIPT_ID) saved = await App.api('/api/money-receipts/' + RECEIPT_ID, { method: 'PUT', body });
+      else saved = await App.api('/api/money-receipts', { method: 'POST', body });
+      App.toast('Money receipt saved.', 'success');
+      setTimeout(() => window.location.href = '/money-receipts/' + saved.id, 450);
+    } catch (err) {
+      if (err.fieldErrors && err.fieldErrors.length) App.showFieldErrors(form, err);
+      else App.toast(err.message, 'danger');
+    }
+  }
+</script>
+</body>
+</html>

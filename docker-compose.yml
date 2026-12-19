@@ -1,0 +1,52 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: billchallan-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-bill_challan}
+      MYSQL_USER: ${DB_USER:-billchallan}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-billchallan}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootpass}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: billchallan-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-bill_challan}
+      DB_USER: ${DB_USER:-billchallan}
+      DB_PASSWORD: ${DB_PASSWORD:-billchallan}
+      APP_ADMIN_USERNAME: ${APP_ADMIN_USERNAME:-superadmin}
+      APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-superadmin@solverbd.org}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-Admin@12345}
+      APP_ADMIN_NAME: ${APP_ADMIN_NAME:-Super Admin}
+      APP_UPLOAD_DIR: /app/uploads
+      SERVER_PORT: 8080
+      TZ: Asia/Dhaka
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - uploads_data:/app/uploads
+
+volumes:
+  mysql_data:
+  uploads_data:

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Printable bill with work order details')}"></div>
+    <main class="sc-content">
+      <div class="d-flex justify-content-between align-items-center mb-3 no-print flex-wrap gap-2">
+        <a th:href="@{/bills}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Back to Bills</a>
+        <div class="d-flex gap-2" id="printActions"></div>
+      </div>
+      <div class="sc-print-sheet" id="sheet"><div class="sc-loading">Loading bill...</div></div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:inline="javascript">
+  const BILL_ID = /*[[${billId}]]*/ 0;
+  const CAN_UNLOCK = /*[[${#authorization != null and #authorization.expression('hasAuthority(''bills.unlock'')')}]]*/ false;
+</script>
+<script>
+  let billData = null;
+  document.addEventListener('DOMContentLoaded', async () => {
+    try {
+      const [b, company] = await Promise.all([App.api('/api/bills/' + BILL_ID), App.api('/api/settings/company')]);
+      billData = b;
+      render(b, company);
+      renderActions(b);
+    } catch (e) { document.getElementById('sheet').innerHTML = `<div class="text-danger">${App.escapeHtml(e.message)}</div>`; }
+  });
+
+  function renderActions(b) {
+    const el = document.getElementById('printActions');
+    let html = '';
+    if (!b.locked && b.status !== 'CANCELLED') html += `<a href="/bills/${b.id}/edit" class="btn btn-sc-soft"><i class="bi bi-pencil"></i> Edit</a>`;
+    if (b.challanId) html += `<a href="/challans/${b.challanId}" class="btn btn-sc-soft"><i class="bi bi-truck"></i> Challan</a>`;
+    if (b.locked && CAN_UNLOCK) html += `<button class="btn btn-warning" onclick="unlock()"><i class="bi bi-unlock"></i> Unlock</button>`;
+    html += `<button class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>`;
+    el.innerHTML = html;
+  }
+
+  async function unlock() {
+    if (!await App.confirmDialog('Unlock bill?', 'This requires the bill-unlock permission.', 'Unlock', 'btn-warning')) return;
+    try { await App.api(`/api/bills/${BILL_ID}/unlock`, { method: 'POST' }); location.reload(); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+
+  function render(b, c) {
+    const cur = c.currency || 'BDT';
+    const itemsHtml = b.items.map((i, idx) => `<tr>
+      <td>${idx + 1}</td>
+      <td>${App.escapeHtml(i.description)}</td>
+      <td>${App.escapeHtml(i.unit || '')}</td>
+      <td class="num">${App.formatNumber(i.quantity)}</td>
+      <td class="num">${App.formatMoney(i.unitPrice)}</td>
+      <td class="num">${App.formatMoney(i.discount)}</td>
+      <td class="num">${App.formatMoney(i.lineTotal)}</td>
+    </tr>`).join('');
+    const woHtml = b.workOrderId ? `
+      <div class="border rounded p-2 mb-3" style="background:#f8fafc;font-size:.82rem">
+        <div class="d-flex justify-content-between flex-wrap gap-2">
+          <div><strong>Work Order:</strong> ${App.escapeHtml(b.workOrderNo || '')}</div>
+          <div>${b.workOrderFileName ? `<a href="/uploads/${b.workOrderFileName}" target="_blank"><i class="bi bi-paperclip"></i> ${App.escapeHtml(b.workOrderFileName)}</a>` : ''}</div>
+        </div>
+      </div>` : '';
+    document.getElementById('sheet').innerHTML = `
+      <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+        <div class="d-flex align-items-center gap-2">
+          ${c.logoPath ? `<img src="/uploads/${c.logoPath}" style="height:54px" alt="logo">` : `<div class="sc-brand-logo" style="width:48px;height:48px;font-size:1.5rem"><i class="bi bi-receipt-cutoff"></i></div>`}
+          <div>
+            <div class="fw-bold" style="font-size:1.2rem">${App.escapeHtml(c.companyName || '')}</div>
+            <div class="text-muted" style="font-size:.78rem">${App.escapeHtml(c.companyAddress || '')}</div>
+            <div class="text-muted" style="font-size:.78rem">${App.escapeHtml(c.companyPhone || '')} ${c.companyEmail ? '• ' + App.escapeHtml(c.companyEmail) : ''}</div>
+          </div>
+        </div>
+        <div class="text-end">
+          <div class="fw-bold" style="font-size:1.35rem;color:#2563eb">BILL</div>
+          <div class="text-muted" style="font-size:.8rem">${App.escapeHtml(b.billNo)}</div>
+          <div class="mt-1">${App.statusPill(b.status)} ${b.locked ? '<span class="sc-pill amber"><i class="bi bi-lock-fill"></i> Locked</span>' : ''}</div>
+        </div>
+      </div>
+      <div class="row g-3 mb-3" style="font-size:.85rem">
+        <div class="col-6">
+          <div class="text-muted">Billed To</div>
+          <div class="fw-bold" style="font-size:1rem">${App.escapeHtml(b.partyName)}</div>
+          <div class="text-muted">Type: ${App.escapeHtml(b.billType)}</div>
+          ${b.quotationNo ? `<div class="text-muted">Quotation: ${App.escapeHtml(b.quotationNo)}</div>` : ''}
+        </div>
+        <div class="col-6 text-end">
+          <div>Bill Date: <strong>${App.formatDate(b.billDate)}</strong></div>
+          ${b.challanNo ? `<div>Challan: <strong>${App.escapeHtml(b.challanNo)}</strong></div>` : ''}
+        </div>
+      </div>
+      ${woHtml}
+      <table class="table sc-table">
+        <thead><tr><th>#</th><th>Description</th><th>Unit</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Discount</th><th class="num">Total</th></tr></thead>
+        <tbody>${itemsHtml}</tbody>
+      </table>
+      <div class="row justify-content-end mt-3">
+        <div class="col-md-5">
+          <div class="sc-total-box">
+            <div class="sc-total-row"><span>Subtotal</span><strong>${App.formatMoney(b.subtotal)}</strong></div>
+            <div class="sc-total-row"><span>Discount</span><strong>${App.formatMoney(b.discount)}</strong></div>
+            ${Number(b.vatAmount) ? `<div class="sc-total-row"><span>VAT (${App.formatNumber(b.vatPercent)}%)</span><strong>${App.formatMoney(b.vatAmount)}</strong></div>` : ''}
+            ${Number(b.aitAmount) ? `<div class="sc-total-row"><span>AIT (${App.formatNumber(b.aitPercent)}%)</span><strong>− ${App.formatMoney(b.aitAmount)}</strong></div>` : ''}
+            <div class="sc-total-row grand"><span>Grand Total</span><span>${App.formatMoney(b.totalAmount)} ${App.escapeHtml(cur)}</span></div>
+            <div class="sc-total-row mt-1"><span>Paid</span><strong class="text-success">${App.formatMoney(b.paidAmount)}</strong></div>
+            <div class="sc-total-row"><span>Due</span><strong class="${Number(b.dueAmount) > 0 ? 'text-danger' : 'text-success'}">${App.formatMoney(b.dueAmount)}</strong></div>
+          </div>
+        </div>
+      </div>
+      ${b.notes ? `<div class="mt-3" style="font-size:.82rem"><strong>Notes:</strong> ${App.escapeHtml(b.notes)}</div>` : ''}
+      ${c.bankDetails ? `<div class="mt-2" style="font-size:.78rem"><strong>Bank:</strong> ${App.escapeHtml(c.bankDetails)}</div>` : ''}
+      ${c.termsAndConditions ? `<div class="mt-2 text-muted" style="font-size:.76rem;white-space:pre-line">${App.escapeHtml(c.termsAndConditions)}</div>` : ''}
+      <div class="d-flex justify-content-between mt-5">
+        <div class="text-muted" style="font-size:.76rem">${App.escapeHtml(c.invoiceFooter || '')}</div>
+        <div class="text-center">
+          ${b.authorizedSignaturePath ? `<img src="/uploads/${b.authorizedSignaturePath}" style="height:46px" alt="signature"><br>` : '<div style="height:46px"></div>'}
+          <div class="border-top border-dark px-4 pt-1" style="min-width:190px;font-size:.82rem">
+            <strong>${App.escapeHtml(b.authorizedByName || '')}</strong><br>
+            <span class="text-muted">${App.escapeHtml(b.authorizedDesignation || '')}</span>
+          </div>
+        </div>
+      </div>`;
+  }
+</script>
+</body>
+</html>

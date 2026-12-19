@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Payments received from parties and bill allocations')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="sc-filter-bar">
+            <div class="form-group flex-grow-1" style="max-width:260px">
+              <label class="form-label">Search</label>
+              <input type="text" class="form-control" id="fSearch" placeholder="Receipt no, party, ref...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Method</label>
+              <select class="form-select" id="fMethod"><option value="">All</option><option value="CASH">Cash</option><option value="BANK">Bank</option><option value="MOBILE_BANKING">Mobile Banking</option><option value="CHEQUE">Cheque</option></select>
+            </div>
+            <div class="form-group"><label class="form-label">From</label><input type="date" class="form-control" id="fFrom"></div>
+            <div class="form-group"><label class="form-label">To</label><input type="date" class="form-control" id="fTo"></div>
+            <button class="btn btn-primary" onclick="loadList(0)"><i class="bi bi-search"></i> Filter</button>
+            <a th:href="@{/money-receipts/new}" class="btn btn-light ms-auto"><i class="bi bi-plus-lg"></i> New Receipt</a>
+          </div>
+        </div>
+      </div>
+      <div class="sc-card">
+        <div class="table-responsive"><table class="sc-table">
+          <thead><tr><th>Receipt No</th><th>Date</th><th>Party</th><th>Method</th><th class="num">Amount</th><th class="num">Allocated</th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+          <tbody id="tbody"><tr><td colspan="8" class="sc-loading">Loading...</td></tr></tbody>
+        </table></div>
+        <div class="p-2 border-top" id="pager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:inline="javascript">
+  const CAN_UNLOCK = /*[[${#authorization != null and #authorization.expression('hasAuthority(''bills.unlock'')')}]]*/ false;
+</script>
+<script>
+  let currentPage = 0;
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('fSearch').addEventListener('keyup', App.debounce(() => loadList(0), 350));
+    ['fMethod','fFrom','fTo'].forEach(id => document.getElementById(id).addEventListener('change', () => loadList(0)));
+    loadList(0);
+  });
+  async function loadList(page) {
+    currentPage = page;
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '<tr><td colspan="8" class="sc-loading">Loading...</td></tr>';
+    try {
+      const res = await App.api('/api/money-receipts' + App.qs({
+        search: document.getElementById('fSearch').value, method: document.getElementById('fMethod').value,
+        from: document.getElementById('fFrom').value, to: document.getElementById('fTo').value, page, size: 10
+      }));
+      tbody.innerHTML = res.content.length ? res.content.map(r => `<tr>
+        <td class="fw-semibold">${App.escapeHtml(r.receiptNo)} ${r.locked ? '<i class="bi bi-lock-fill text-warning" title="Locked"></i>' : ''}</td>
+        <td>${App.formatDate(r.receiptDate)}</td>
+        <td>${App.escapeHtml(r.partyName)}</td>
+        <td>${App.statusPill(r.paymentMethod)}</td>
+        <td class="num fw-semibold">${App.formatMoney(r.amount)}</td>
+        <td class="num">${App.formatMoney(r.allocatedAmount)}</td>
+        <td>${r.locked ? '<span class="sc-pill amber">Locked</span>' : '<span class="sc-pill green">Open</span>'}</td>
+        <td class="text-end" style="white-space:nowrap">
+          <a href="/money-receipts/${r.id}" target="_blank" class="btn btn-sm btn-light btn-icon" title="Print"><i class="bi bi-printer"></i></a>
+          ${!r.locked ? `<a href="/money-receipts/${r.id}/edit" class="btn btn-sm btn-light btn-icon" title="Edit"><i class="bi bi-pencil"></i></a>
+          <button class="btn btn-sm btn-light btn-icon" title="Lock" onclick="lockReceipt(${r.id})"><i class="bi bi-lock"></i></button>
+          <button class="btn btn-sm btn-light btn-icon text-danger" title="Cancel" onclick="cancelReceipt(${r.id})"><i class="bi bi-x-octagon"></i></button>` : ''}
+          ${r.locked && CAN_UNLOCK ? `<button class="btn btn-sm btn-light btn-icon text-warning" title="Unlock" onclick="unlockReceipt(${r.id})"><i class="bi bi-unlock"></i></button>` : ''}
+        </td>
+      </tr>`).join('') : '<tr><td colspan="8" class="sc-empty"><i class="bi bi-wallet2"></i>No money receipts found</td></tr>';
+      App.renderPagination('pager', res, loadList);
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="8" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; }
+  }
+  async function lockReceipt(id) {
+    if (!await App.confirmDialog('Lock this receipt?', 'A locked receipt cannot be edited or cancelled.')) return;
+    try { await App.api(`/api/money-receipts/${id}/lock`, { method: 'POST' }); App.toast('Receipt locked.', 'success'); loadList(currentPage); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+  async function unlockReceipt(id) {
+    if (!await App.confirmDialog('Unlock this receipt?', 'This requires the unlock permission.', 'Unlock', 'btn-warning')) return;
+    try { await App.api(`/api/money-receipts/${id}/unlock`, { method: 'POST' }); App.toast('Receipt unlocked.', 'success'); loadList(currentPage); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+  async function cancelReceipt(id) {
+    if (!await App.confirmDialog('Cancel this receipt?', 'Bill dues will be restored. This cannot be undone.', 'Cancel Receipt', 'btn-danger')) return;
+    try { await App.api(`/api/money-receipts/${id}/cancel`, { method: 'POST' }); App.toast('Receipt cancelled.', 'success'); loadList(currentPage); }
+    catch (e) { App.toast(e.message, 'danger'); }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'VAT, pending dues, stock, profit and party ledger reports')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="sc-filter-bar">
+            <div class="form-group">
+              <label class="form-label">Report</label>
+              <select class="form-select" id="reportType" style="min-width:200px">
+                <option value="sales">Sales Report</option>
+                <option value="vat">VAT / AIT Report</option>
+                <option value="pending">Pending Dues Report</option>
+                <option value="stock">Stock Report</option>
+                <option value="profit">Profit Report</option>
+                <option value="ledger">Party Ledger</option>
+              </select>
+            </div>
+            <div class="form-group" id="gParty" style="display:none">
+              <label class="form-label">Party</label>
+              <select class="form-select" id="partySelect" style="min-width:200px"></select>
+            </div>
+            <div class="form-group" id="gVatStatus" style="display:none">
+              <label class="form-label">VAT Status</label>
+              <select class="form-select" id="vatStatus">
+                <option value="">All</option><option value="0">Pending</option><option value="1">Settled</option>
+              </select>
+            </div>
+            <div class="form-group" id="gDates">
+              <label class="form-label">From</label>
+              <input type="date" class="form-control" id="fromDate">
+            </div>
+            <div class="form-group" id="gDates2">
+              <label class="form-label">To</label>
+              <input type="date" class="form-control" id="toDate">
+            </div>
+            <button class="btn btn-primary" onclick="runReport()"><i class="bi bi-play-fill"></i> Generate</button>
+            <button class="btn btn-light" onclick="exportCsv()"><i class="bi bi-download"></i> Export CSV</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3" id="summaryCards"></div>
+
+      <div class="sc-card">
+        <div class="sc-card-head"><h2 id="reportTitle"><i class="bi bi-bar-chart-line me-1 text-primary"></i> Sales Report</h2></div>
+        <div class="table-responsive"><table class="sc-table">
+          <thead id="reportHead"></thead>
+          <tbody id="reportBody"><tr><td class="sc-empty"><i class="bi bi-bar-chart"></i>Choose a report and click Generate</td></tr></tbody>
+        </table></div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  let lastRows = [], lastHeaders = [];
+  document.addEventListener('DOMContentLoaded', async () => {
+    const now = new Date();
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    document.getElementById('fromDate').value = first.toISOString().slice(0, 10);
+    document.getElementById('toDate').value = App.todayIso();
+    document.getElementById('reportType').addEventListener('change', updateVisibility);
+    try {
+      const parties = await App.api('/api/parties/options');
+      document.getElementById('partySelect').innerHTML = '<option value="">All parties</option>' +
+        parties.map(p => `<option value="${p.id}">${App.escapeHtml(p.name)} (${App.escapeHtml(p.code)})</option>`).join('');
+    } catch (e) {}
+    runReport();
+  });
+  function updateVisibility() {
+    const t = document.getElementById('reportType').value;
+    document.getElementById('gParty').style.display = (t === 'sales' || t === 'pending' || t === 'ledger') ? '' : 'none';
+    document.getElementById('gVatStatus').style.display = t === 'vat' ? '' : 'none';
+    const noDates = t === 'pending' || t === 'stock';
+    document.getElementById('gDates').style.display = noDates ? 'none' : '';
+    document.getElementById('gDates2').style.display = noDates ? 'none' : '';
+  }
+  function card(label, value, isMoney = true) {
+    return `<div class="col-md-3"><div class="sc-kpi"><div class="sc-kpi-label">${App.escapeHtml(label)}</div>
+      <div class="sc-kpi-value">${isMoney ? App.formatMoney(value) : App.formatNumber(value, 0)}</div></div></div>`;
+  }
+  async function runReport() {
+    const type = document.getElementById('reportType').value;
+    const from = document.getElementById('fromDate').value;
+    const to = document.getElementById('toDate').value;
+    const partyId = document.getElementById('partySelect').value;
+    const vatStatus = document.getElementById('vatStatus').value;
+    const tbody = document.getElementById('reportBody');
+    tbody.innerHTML = '<tr><td colspan="12" class="sc-loading">Generating report...</td></tr>';
+    document.getElementById('summaryCards').innerHTML = '';
+    try {
+      if (type === 'sales') {
+        const rows = await App.api('/api/reports/sales' + App.qs({ from, to, partyId }));
+        lastHeaders = ['Date', 'Bill No', 'Party', 'Type', 'Status', 'Subtotal', 'Discount', 'VAT', 'AIT', 'Total', 'Paid', 'Due'];
+        lastRows = rows.map(r => [r.date, r.billNo, r.partyName, r.billType, r.status, r.subtotal, r.discount, r.vatAmount, r.aitAmount, r.totalAmount, r.paidAmount, r.dueAmount]);
+        const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
+        document.getElementById('summaryCards').innerHTML = card('Total Sales', sum('totalAmount')) + card('Total Paid', sum('paidAmount')) + card('Total Due', sum('dueAmount')) + card('Total VAT', sum('vatAmount'));
+        renderTable(rows.map(r => `<tr>
+          <td>${App.formatDate(r.date)}</td><td class="fw-semibold">${App.escapeHtml(r.billNo)}</td><td>${App.escapeHtml(r.partyName)}</td>
+          <td>${App.escapeHtml(r.billType)}</td><td>${App.statusPill(r.status)}</td>
+          <td class="num">${App.formatMoney(r.subtotal)}</td><td class="num">${App.formatMoney(r.discount)}</td>
+          <td class="num">${App.formatMoney(r.vatAmount)}</td><td class="num">${App.formatMoney(r.aitAmount)}</td>
+          <td class="num fw-bold">${App.formatMoney(r.totalAmount)}</td><td class="num text-success">${App.formatMoney(r.paidAmount)}</td>
+          <td class="num text-danger">${App.formatMoney(r.dueAmount)}</td></tr>`));
+      } else if (type === 'vat') {
+        const rows = await App.api('/api/reports/vat' + App.qs({ from, to, vatStatus }));
+        lastHeaders = ['Type', 'Date', 'Document', 'Party', 'VAT Type', 'Base', 'VAT', 'AIT', 'VAT Status'];
+        lastRows = rows.map(r => [r.entryType, r.date, r.documentNo, r.partyName, r.vatType, r.baseAmount, r.vatAmount, r.aitAmount, r.vatStatus === '1' ? 'Settled' : 'Pending']);
+        document.getElementById('summaryCards').innerHTML = card('Total VAT', rows.reduce((a, r) => a + Number(r.vatAmount || 0), 0)) + card('Total AIT', rows.reduce((a, r) => a + Number(r.aitAmount || 0), 0));
+        renderTable(rows.map(r => `<tr>
+          <td><span class="sc-pill blue">${App.escapeHtml(r.entryType)}</span></td><td>${App.formatDate(r.date)}</td>
+          <td class="fw-semibold">${App.escapeHtml(r.documentNo)}</td><td>${App.escapeHtml(r.partyName)}</td><td>${App.escapeHtml(r.vatType)}</td>
+          <td class="num">${App.formatMoney(r.baseAmount)}</td><td class="num">${App.formatMoney(r.vatAmount)}</td><td class="num">${App.formatMoney(r.aitAmount)}</td>
+          <td>${r.vatStatus === '1' ? '<span class="sc-pill green">Settled</span>' : '<span class="sc-pill amber">Pending</span>'}</td></tr>`));
+      } else if (type === 'pending') {
+        const rows = await App.api('/api/reports/pending' + App.qs({ partyId }));
+        lastHeaders = ['Bill No', 'Date', 'Party', 'Type', 'Total', 'Paid', 'Due', 'Days Overdue'];
+        lastRows = rows.map(r => [r.billNo, r.billDate, r.partyName, r.billType, r.totalAmount, r.paidAmount, r.dueAmount, r.daysOverdue]);
+        document.getElementById('summaryCards').innerHTML = card('Pending Bills', rows.length, false) + card('Total Outstanding', rows.reduce((a, r) => a + Number(r.dueAmount || 0), 0));
+        renderTable(rows.map(r => `<tr>
+          <td class="fw-semibold">${App.escapeHtml(r.billNo)}</td><td>${App.formatDate(r.billDate)}</td><td>${App.escapeHtml(r.partyName)}</td>
+          <td>${App.escapeHtml(r.billType)}</td><td class="num">${App.formatMoney(r.totalAmount)}</td><td class="num text-success">${App.formatMoney(r.paidAmount)}</td>
+          <td class="num fw-bold text-danger">${App.formatMoney(r.dueAmount)}</td>
+          <td>${Number(r.daysOverdue) > 0 ? `<span class="sc-pill ${Number(r.daysOverdue) > 30 ? 'red' : 'amber'}">${r.daysOverdue} days</span>` : '—'}</td></tr>`));
+      } else if (type === 'stock') {
+        const rows = await App.api('/api/reports/stock');
+        lastHeaders = ['Code', 'Product', 'Category', 'Unit', 'Stock', 'Reorder Level', 'Purchase Price', 'Stock Value', 'Flag'];
+        lastRows = rows.map(r => [r.code, r.name, r.category, r.unit, r.stockQty, r.reorderLevel, r.purchasePrice, r.stockValue, r.lowStock ? 'LOW' : '']);
+        document.getElementById('summaryCards').innerHTML = card('Products', rows.length, false) + card('Stock Value', rows.reduce((a, r) => a + Number(r.stockValue || 0), 0)) + card('Low Stock Items', rows.filter(r => r.lowStock).length, false);
+        renderTable(rows.map(r => `<tr>
+          <td class="fw-semibold">${App.escapeHtml(r.code)}</td><td>${App.escapeHtml(r.name)}</td><td>${App.escapeHtml(r.category || '—')}</td><td>${App.escapeHtml(r.unit)}</td>
+          <td class="num ${r.lowStock ? 'text-danger fw-bold' : ''}">${App.formatNumber(r.stockQty)}</td><td class="num">${App.formatNumber(r.reorderLevel)}</td>
+          <td class="num">${App.formatMoney(r.purchasePrice)}</td><td class="num fw-semibold">${App.formatMoney(r.stockValue)}</td>
+          <td>${r.lowStock ? '<span class="sc-pill red">Low</span>' : '<span class="sc-pill green">OK</span>'}</td></tr>`));
+      } else if (type === 'profit') {
+        const r = await App.api('/api/reports/profit' + App.qs({ from, to }));
+        lastHeaders = ['Date', 'Bill No', 'Party', 'Revenue', 'Cost', 'Profit'];
+        lastRows = r.rows.map(x => [x.date, x.billNo, x.partyName, x.revenue, x.cost, x.profit]);
+        document.getElementById('summaryCards').innerHTML = card('Total Revenue', r.totalRevenue) + card('Total Cost', r.totalCost) + card('Total Profit', r.totalProfit);
+        renderTable(r.rows.map(x => `<tr>
+          <td>${App.formatDate(x.date)}</td><td class="fw-semibold">${App.escapeHtml(x.billNo)}</td><td>${App.escapeHtml(x.partyName)}</td>
+          <td class="num">${App.formatMoney(x.revenue)}</td><td class="num">${App.formatMoney(x.cost)}</td>
+          <td class="num fw-bold ${Number(x.profit) >= 0 ? 'text-success' : 'text-danger'}">${App.formatMoney(x.profit)}</td></tr>`));
+      } else if (type === 'ledger') {
+        const pid = document.getElementById('partySelect').value;
+        if (!pid) { tbody.innerHTML = '<tr><td colspan="12" class="sc-empty">Please select a party for the ledger report</td></tr>'; document.getElementById('reportHead').innerHTML = ''; return; }
+        const r = await App.api('/api/reports/party-ledger/' + pid + App.qs({ from, to }));
+        lastHeaders = ['Date', 'Type', 'Reference', 'Description', 'Debit', 'Credit', 'Balance'];
+        lastRows = r.rows.map(x => [x.date, x.entryType, x.referenceNo, x.description, x.debit, x.credit, x.runningBalance]);
+        document.getElementById('summaryCards').innerHTML = card('Opening Balance', r.openingBalance) + card('Total Billed', r.totalDebit) + card('Total Paid', r.totalCredit) + card('Closing Balance', r.closingBalance);
+        renderTable(r.rows.map(x => `<tr>
+          <td>${App.formatDate(x.date)}</td><td><span class="sc-pill ${x.entryType === 'BILL' ? 'blue' : 'green'}">${x.entryType}</span></td>
+          <td class="fw-semibold">${App.escapeHtml(x.referenceNo)}</td><td>${App.escapeHtml(x.description)}</td>
+          <td class="num">${Number(x.debit) ? App.formatMoney(x.debit) : '—'}</td><td class="num text-success">${Number(x.credit) ? App.formatMoney(x.credit) : '—'}</td>
+          <td class="num fw-bold">${App.formatMoney(x.runningBalance)}</td></tr>`));
+      }
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="12" class="text-danger text-center p-4">${App.escapeHtml(e.message)}</td></tr>`;
+    }
+  }
+  function renderTable(rowsHtml) {
+    document.getElementById('reportHead').innerHTML = '<tr>' + lastHeaders.map((h, i) => `<th class="${i >= 5 && h !== 'Status' && h !== 'VAT Type' && h !== 'VAT Status' && h !== 'Flag' && h !== 'Days Overdue' ? 'num' : ''}">${App.escapeHtml(h)}</th>`).join('') + '</tr>';
+    const tbody = document.getElementById('reportBody');
+    tbody.innerHTML = rowsHtml.length ? rowsHtml.join('') : `<tr><td colspan="${lastHeaders.length}" class="sc-empty"><i class="bi bi-inbox"></i>No data for this period</td></tr>`;
+  }
+  function exportCsv() {
+    if (!lastRows.length) { App.toast('Nothing to export. Generate a report first.', 'warning'); return; }
+    const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csv = [lastHeaders.map(esc).join(','), ...lastRows.map(r => r.map(esc).join(','))].join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${document.getElementById('reportType').value}-report-${App.todayIso()}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+</script>
+</body>
+</html>

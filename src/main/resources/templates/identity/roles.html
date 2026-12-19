@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Assign permissions to roles; menus and actions adapt automatically')}"></div>
+    <main class="sc-content">
+      <div class="row g-3">
+        <div class="col-lg-4">
+          <div class="sc-card">
+            <div class="sc-card-head"><h2><i class="bi bi-shield-lock me-1 text-primary"></i> Roles</h2></div>
+            <div class="list-group list-group-flush" id="roleList"><div class="sc-loading">Loading...</div></div>
+          </div>
+        </div>
+        <div class="col-lg-8">
+          <div class="sc-card">
+            <div class="sc-card-head">
+              <div>
+                <h2 id="roleTitle">Select a role</h2>
+                <div class="text-muted" id="roleDesc" style="font-size:.78rem">Choose a role on the left to edit its permissions</div>
+              </div>
+              <button class="btn btn-primary btn-sm" id="saveBtn" onclick="savePermissions()" disabled><i class="bi bi-check2"></i> Save Permissions</button>
+            </div>
+            <div class="sc-card-body" id="permissionBox">
+              <div class="sc-empty"><i class="bi bi-shield-check"></i>No role selected</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  let currentRoleId = null, permissions = [], currentAssigned = [];
+  document.addEventListener('DOMContentLoaded', async () => {
+    try {
+      permissions = await App.api('/api/roles/permissions');
+      const roles = await App.api('/api/roles');
+      document.getElementById('roleList').innerHTML = roles.map(r => `
+        <a href="#" class="list-group-item list-group-item-action ${r.code === 'SUPER_ADMIN' ? 'bg-light' : ''}" data-id="${r.id}" onclick="selectRole(${r.id}); return false;">
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-bold" style="font-size:.88rem">${App.escapeHtml(r.name)}</div>
+              <div class="text-muted" style="font-size:.72rem">${App.escapeHtml(r.code)} • ${r.userCount} user(s) • ${r.permissionCount} perm(s)</div>
+            </div>
+            <i class="bi bi-chevron-right text-muted"></i>
+          </div>
+        </a>`).join('');
+    } catch (e) { App.toast(e.message, 'danger'); }
+  });
+  async function selectRole(id) {
+    currentRoleId = id;
+    document.querySelectorAll('#roleList .list-group-item').forEach(el => el.classList.toggle('active-role', Number(el.dataset.id) === id));
+    try {
+      const data = await App.api(`/api/roles/${id}/permissions`);
+      currentAssigned = data.permissionIds || [];
+      document.getElementById('roleTitle').textContent = data.role.name + ' Permissions';
+      document.getElementById('roleDesc').textContent = data.role.description || `Code: ${data.role.code}`;
+      document.getElementById('saveBtn').disabled = false;
+      renderPermissions(data.role.code === 'SUPER_ADMIN');
+    } catch (e) { App.toast(e.message, 'danger'); }
+  }
+  function renderPermissions(isSuperAdmin) {
+    const groups = {};
+    permissions.forEach(p => { (groups[p.menuGroup || 'General'] = groups[p.menuGroup || 'General'] || []).push(p); });
+    let html = isSuperAdmin ? '<div class="alert alert-warning py-2" style="font-size:.8rem"><i class="bi bi-info-circle"></i> Super Admin normally holds every permission including bill unlock.</div>' : '';
+    Object.keys(groups).forEach(g => {
+      html += `<div class="mb-3">
+        <div class="fw-bold mb-1" style="font-size:.8rem;color:#475569;text-transform:uppercase;letter-spacing:.04em">${App.escapeHtml(g)}</div>
+        <div class="row g-2">` + groups[g].map(p => `
+          <div class="col-md-6">
+            <div class="form-check border rounded p-2 ps-4" style="background:#fbfcfe">
+              <input class="form-check-input perm-check" type="checkbox" value="${p.id}" id="perm${p.id}" ${currentAssigned.includes(p.id) ? 'checked' : ''}>
+              <label class="form-check-label" for="perm${p.id}" style="font-size:.84rem">
+                <strong>${App.escapeHtml(p.name)}</strong>
+                <span class="text-muted d-block" style="font-size:.72rem">${App.escapeHtml(p.code)}${p.code === 'bills.unlock' ? ' • Super Admin only' : ''}</span>
+              </label>
+            </div>
+          </div>`).join('') + '</div></div>';
+    });
+    document.getElementById('permissionBox').innerHTML = html;
+  }
+  async function savePermissions() {
+    if (!currentRoleId) return;
+    const ids = Array.from(document.querySelectorAll('.perm-check:checked')).map(c => Number(c.value));
+    try {
+      await App.api(`/api/roles/${currentRoleId}/permissions`, { method: 'PUT', body: { permissionIds: ids } });
+      App.toast('Permissions saved. Affected users will see changes on their next request.', 'success');
+    } catch (e) { App.toast(e.message, 'danger'); }
+  }
+</script>
+</body>
+</html>
