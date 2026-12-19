@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Real-time business overview')}"></div>
+    <main class="sc-content">
+      <div id="kpiGrid" class="row g-3 mb-3"></div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-xl-8">
+          <div class="sc-card h-100">
+            <div class="sc-card-head">
+              <h2><i class="bi bi-graph-up me-1 text-primary"></i> Sales &amp; Collection Trend</h2>
+              <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-sc-soft active" id="btnMonthly" onclick="switchTrend('monthly')">12 Months</button>
+                <button type="button" class="btn btn-sc-soft" id="btnDaily" onclick="switchTrend('daily')">30 Days</button>
+              </div>
+            </div>
+            <div class="sc-card-body">
+              <canvas id="trendChart" height="118"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="col-xl-4">
+          <div class="sc-card h-100">
+            <div class="sc-card-head"><h2><i class="bi bi-pie-chart me-1 text-primary"></i> Bill Status (This Year)</h2></div>
+            <div class="sc-card-body">
+              <canvas id="statusChart" height="190"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-xl-4">
+          <div class="sc-card h-100">
+            <div class="sc-card-head"><h2><i class="bi bi-trophy me-1 text-primary"></i> Top Parties</h2></div>
+            <div class="sc-card-body p-0" id="topParties"></div>
+          </div>
+        </div>
+        <div class="col-xl-4">
+          <div class="sc-card h-100">
+            <div class="sc-card-head">
+              <h2><i class="bi bi-clock-history me-1 text-primary"></i> Recent Activity</h2>
+            </div>
+            <div class="sc-card-body p-0" id="recentActivity"></div>
+          </div>
+        </div>
+        <div class="col-xl-4">
+          <div class="sc-card h-100">
+            <div class="sc-card-head">
+              <h2><i class="bi bi-exclamation-triangle me-1 text-warning"></i> Low Stock Alerts</h2>
+              <a th:href="@{/products}" class="btn btn-sm btn-sc-soft" sec:authorize="hasAuthority('products.manage')">View all</a>
+            </div>
+            <div class="sc-card-body p-0" id="lowStock"></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/vendor/chartjs/chart.umd.js}"></script>
+<script>
+  let trendChart, statusChart, monthlyData = [], dailyData = [];
+
+  async function loadDashboard() {
+    try {
+      const data = await App.api('/api/dashboard/overview');
+      monthlyData = data.monthlyTrend || [];
+      dailyData = data.dailyTrend || [];
+      renderKpis(data.kpis || []);
+      renderTrend('monthly');
+      renderStatus(data.statusBreakdown || []);
+      renderTopParties(data.topParties || []);
+      renderActivity(data.recentActivity || []);
+      renderLowStock(data.lowStock || []);
+    } catch (e) {
+      App.toast(e.message, 'danger');
+    }
+  }
+
+  function renderKpis(kpis) {
+    const grid = document.getElementById('kpiGrid');
+    grid.innerHTML = kpis.map(k => {
+      const isCount = k.unit === 'COUNT';
+      const value = isCount ? App.formatNumber(k.value, 0) : App.formatMoney(k.value);
+      return `<div class="col-xl-3 col-md-4 col-sm-6">
+        <div class="sc-kpi sc-tone-${k.tone || 'primary'}">
+          <div class="sc-kpi-icon"><i class="bi ${k.icon || 'bi-bar-chart'}"></i></div>
+          <div class="sc-kpi-label">${App.escapeHtml(k.label)}</div>
+          <div class="sc-kpi-value">${value}${isCount ? '' : ' <small class="text-muted" style="font-size:.68rem;font-weight:600">BDT</small>'}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderTrend(mode) {
+    const series = mode === 'monthly' ? monthlyData : dailyData;
+    const labels = series.map(p => p.month);
+    const ctx = document.getElementById('trendChart');
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Sales', data: series.map(p => Number(p.sales)), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.12)', fill: true, tension: .35, borderWidth: 2, pointRadius: mode === 'daily' ? 1.5 : 3 },
+          { label: 'Collected', data: series.map(p => Number(p.collected)), borderColor: '#16a34a', backgroundColor: 'rgba(22,163,74,.08)', fill: true, tension: .35, borderWidth: 2, pointRadius: mode === 'daily' ? 1.5 : 3 },
+          { label: 'Due', data: series.map(p => Number(p.due)), borderColor: '#f59e0b', borderDash: [5, 4], tension: .35, borderWidth: 2, pointRadius: 0, fill: false }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: true, aspectRatio: 2.5,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
+          tooltip: { callbacks: { label: c => `${c.dataset.label}: ${App.formatMoney(c.parsed.y)} BDT` } }
+        },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#eef2f7' }, ticks: { callback: v => Number(v).toLocaleString(), font: { size: 10 } } },
+          x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }
+        }
+      }
+    });
+  }
+
+  function switchTrend(mode) {
+    document.getElementById('btnMonthly').classList.toggle('active', mode === 'monthly');
+    document.getElementById('btnDaily').classList.toggle('active', mode === 'daily');
+    renderTrend(mode);
+  }
+
+  function renderStatus(slices) {
+    const ctx = document.getElementById('statusChart');
+    const colors = { PAID: '#16a34a', PARTIAL: '#f59e0b', UNPAID: '#dc2626', CANCELLED: '#94a3b8' };
+    if (!slices.length) {
+      ctx.parentElement.innerHTML = '<div class="sc-empty"><i class="bi bi-pie-chart"></i>No bills this year yet</div>';
+      return;
+    }
+    statusChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: slices.map(s => s.status),
+        datasets: [{ data: slices.map(s => s.count), backgroundColor: slices.map(s => colors[s.status] || '#2563eb'), borderWidth: 2, borderColor: '#fff' }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: true, aspectRatio: 1.5, cutout: '62%',
+        plugins: {
+          legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
+          tooltip: { callbacks: { label: c => `${c.label}: ${c.parsed} bills • ${App.formatMoney(slices[c.dataIndex].amount)} BDT` } }
+        }
+      }
+    });
+  }
+
+  function renderTopParties(list) {
+    const el = document.getElementById('topParties');
+    if (!list.length) { el.innerHTML = '<div class="sc-empty"><i class="bi bi-people"></i>No sales yet this year</div>'; return; }
+    const max = Math.max(...list.map(p => Number(p.amount)), 1);
+    el.innerHTML = list.map((p, i) => `
+      <div class="px-3 py-2 border-bottom">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-light text-dark border">${i + 1}</span>
+            <span class="fw-semibold" style="font-size:.85rem">${App.escapeHtml(p.name)}</span>
+          </div>
+          <span class="fw-bold" style="font-size:.82rem">${App.formatMoney(p.amount)}</span>
+        </div>
+        <div class="progress" style="height:5px"><div class="progress-bar" style="width:${(Number(p.amount) / max * 100).toFixed(1)}%"></div></div>
+      </div>`).join('');
+  }
+
+  function renderActivity(list) {
+    const el = document.getElementById('recentActivity');
+    if (!list.length) { el.innerHTML = '<div class="sc-empty"><i class="bi bi-clock-history"></i>No activity yet</div>'; return; }
+    el.innerHTML = list.map(a => `
+      <div class="d-flex align-items-start gap-2 px-3 py-2 border-bottom">
+        <div class="sc-kpi-icon position-static" style="width:32px;height:32px;border-radius:9px;background:${a.kind === 'bill' ? '#e0ecff' : '#dcfce7'};color:${a.kind === 'bill' ? '#2563eb' : '#16a34a'};display:flex;align-items:center;justify-content:center">
+          <i class="bi ${a.kind === 'bill' ? 'bi-receipt' : 'bi-wallet2'}"></i>
+        </div>
+        <div class="flex-grow-1">
+          <div class="d-flex justify-content-between">
+            <span class="fw-semibold" style="font-size:.83rem">${App.escapeHtml(a.reference)}</span>
+            <span class="fw-bold" style="font-size:.8rem">${App.formatMoney(a.amount)}</span>
+          </div>
+          <div class="d-flex justify-content-between text-muted" style="font-size:.72rem">
+            <span>${App.escapeHtml(a.party)} • ${App.escapeHtml(a.title)}</span>
+            <span>${App.formatDate(a.date)}</span>
+          </div>
+        </div>
+      </div>`).join('');
+  }
+
+  function renderLowStock(list) {
+    const el = document.getElementById('lowStock');
+    if (!list.length) { el.innerHTML = '<div class="sc-empty"><i class="bi bi-check-circle"></i>All products are well stocked</div>'; return; }
+    el.innerHTML = list.map(p => `
+      <div class="d-flex justify-content-between align-items-center px-3 py-2 border-bottom">
+        <div>
+          <div class="fw-semibold" style="font-size:.84rem">${App.escapeHtml(p.name)}</div>
+          <div class="text-muted" style="font-size:.72rem">${App.escapeHtml(p.code)} • reorder at ${App.formatNumber(p.reorderLevel)}</div>
+        </div>
+        <span class="sc-pill red">${App.formatNumber(p.stockQty)} ${App.escapeHtml(p.unit || '')}</span>
+      </div>`).join('');
+  }
+
+  document.addEventListener('DOMContentLoaded', loadDashboard);
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Error • Solver Bill &amp; Challan</title>
+  <link rel="stylesheet" th:href="@{/vendor/bootstrap/bootstrap.min.css}">
+  <link rel="stylesheet" th:href="@{/vendor/bootstrap-icons/bootstrap-icons.min.css}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<div class="sc-login-wrap">
+  <div class="sc-card p-4 text-center" style="max-width:480px;width:100%;border-radius:16px">
+    <div class="mb-3">
+      <i class="bi bi-exclamation-octagon-fill text-danger" style="font-size:3rem"></i>
+    </div>
+    <div class="display-6 fw-bold" th:text="${statusCode} ?: 'Error'">500</div>
+    <h5 class="fw-bold mt-1" th:text="${errorTitle} ?: 'Something went wrong'">Something went wrong</h5>
+    <p class="text-muted" th:text="${errorMessage} ?: 'An unexpected error occurred.'">Error message</p>
+    <div class="d-flex gap-2 justify-content-center mt-4">
+      <a th:if="${backUrl}" th:href="${backUrl}" class="btn btn-light"><i class="bi bi-arrow-left"></i> Go Back</a>
+      <a th:href="@{/dashboard}" class="btn btn-primary"><i class="bi bi-house"></i> Dashboard</a>
+    </div>
+  </div>
+</div>
+</body>
+</html>

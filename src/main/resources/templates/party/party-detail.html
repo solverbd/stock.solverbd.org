@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Account statement')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+              <div class="text-muted" style="font-size:.75rem">Party</div>
+              <div class="fw-bold" id="partyName" style="font-size:1.05rem">—</div>
+              <div class="text-muted" id="partyMeta" style="font-size:.78rem"></div>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">From</label>
+              <input type="date" class="form-control" id="fromDate">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">To</label>
+              <input type="date" class="form-control" id="toDate">
+            </div>
+            <div class="col-md-3">
+              <button class="btn btn-primary w-100" onclick="loadLedger()"><i class="bi bi-arrow-repeat"></i> Load Statement</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-3 mb-3" id="summaryCards"></div>
+
+      <div class="sc-card">
+        <div class="sc-card-head">
+          <h2><i class="bi bi-journal-text me-1 text-primary"></i> Ledger</h2>
+          <a th:href="@{/parties}" class="btn btn-sm btn-sc-soft"><i class="bi bi-arrow-left"></i> Back to Parties</a>
+        </div>
+        <div class="table-responsive"><table class="sc-table">
+          <thead><tr>
+            <th>Date</th><th>Type</th><th>Reference</th><th>Description</th>
+            <th class="num">Debit (Billed)</th><th class="num">Credit (Paid)</th><th class="num">Balance</th>
+          </tr></thead>
+          <tbody id="tbody"><tr><td colspan="7" class="sc-loading">Loading...</td></tr></tbody>
+        </table></div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:inline="javascript">
+  const PARTY_ID = /*[[${partyId}]]*/ 0;
+</script>
+<script>
+  document.addEventListener('DOMContentLoaded', async () => {
+    const now = new Date();
+    document.getElementById('toDate').value = App.todayIso();
+    document.getElementById('fromDate').value = App.todayIso().substring(0, 8) + '01';
+    try {
+      const p = await App.api(`/api/parties/${PARTY_ID}`);
+      document.getElementById('partyName').textContent = p.name;
+      document.getElementById('partyMeta').textContent = `${p.code} • ${p.partyType} • Due: ${App.formatMoney(p.dueAmount)} BDT`;
+    } catch (e) { App.toast(e.message, 'danger'); }
+    loadLedger();
+  });
+  function loadLedger() {
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '<tr><td colspan="7" class="sc-loading">Loading...</td></tr>';
+    App.api('/api/parties/' + PARTY_ID + '/ledger' + App.qs({
+      from: document.getElementById('fromDate').value,
+      to: document.getElementById('toDate').value
+    })).then(r => {
+      document.getElementById('summaryCards').innerHTML = `
+        <div class="col-md-3"><div class="sc-kpi"><div class="sc-kpi-label">Opening Balance</div><div class="sc-kpi-value">${App.formatMoney(r.openingBalance)}</div></div></div>
+        <div class="col-md-3"><div class="sc-kpi"><div class="sc-kpi-label">Total Billed</div><div class="sc-kpi-value">${App.formatMoney(r.totalDebit)}</div></div></div>
+        <div class="col-md-3"><div class="sc-kpi"><div class="sc-kpi-label">Total Paid</div><div class="sc-kpi-value">${App.formatMoney(r.totalCredit)}</div></div></div>
+        <div class="col-md-3"><div class="sc-kpi"><div class="sc-kpi-label">Closing Balance</div><div class="sc-kpi-value ${Number(r.closingBalance) > 0 ? 'text-danger' : 'text-success'}">${App.formatMoney(r.closingBalance)}</div></div></div>`;
+      if (!r.rows.length) { tbody.innerHTML = '<tr><td colspan="7" class="sc-empty"><i class="bi bi-journal"></i>No transactions in this period</td></tr>'; return; }
+      tbody.innerHTML = r.rows.map(x => `<tr>
+        <td>${App.formatDate(x.date)}</td>
+        <td><span class="sc-pill ${x.entryType === 'BILL' ? 'blue' : 'green'}">${x.entryType}</span></td>
+        <td class="fw-semibold">${App.escapeHtml(x.referenceNo)}</td>
+        <td>${App.escapeHtml(x.description)}</td>
+        <td class="num">${Number(x.debit) ? App.formatMoney(x.debit) : '—'}</td>
+        <td class="num text-success">${Number(x.credit) ? App.formatMoney(x.credit) : '—'}</td>
+        <td class="num fw-bold">${App.formatMoney(x.runningBalance)}</td>
+      </tr>`).join('');
+    }).catch(e => { tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; });
+  }
+</script>
+</body>
+</html>

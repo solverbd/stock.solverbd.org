@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Company information, invoice defaults and branding')}"></div>
+    <main class="sc-content">
+      <div class="row g-3">
+        <div class="col-lg-8">
+          <div class="sc-card">
+            <div class="sc-card-head"><h2><i class="bi bi-building me-1 text-primary"></i> Company Information</h2></div>
+            <div class="sc-card-body">
+              <form id="companyForm">
+                <div class="row g-3">
+                  <div class="col-md-6"><label class="form-label">Company Name *</label><input type="text" class="form-control" name="companyName" required maxlength="150"></div>
+                  <div class="col-md-3"><label class="form-label">Phone</label><input type="text" class="form-control" name="companyPhone" maxlength="60"></div>
+                  <div class="col-md-3"><label class="form-label">Email</label><input type="email" class="form-control" name="companyEmail" maxlength="120"></div>
+                  <div class="col-12"><label class="form-label">Address</label><textarea class="form-control" name="companyAddress" rows="2" maxlength="255"></textarea></div>
+                  <div class="col-md-3"><label class="form-label">Currency</label><input type="text" class="form-control" name="currency" maxlength="10" placeholder="BDT"></div>
+                  <div class="col-md-3"><label class="form-label">Default VAT %</label><input type="number" step="0.01" min="0" max="100" class="form-control" name="defaultVatPercent" required></div>
+                  <div class="col-md-3"><label class="form-label">Default AIT %</label><input type="number" step="0.01" min="0" max="100" class="form-control" name="defaultAitPercent" required></div>
+                  <div class="col-12"><label class="form-label">Bank Details</label><textarea class="form-control" name="bankDetails" rows="2" maxlength="500"></textarea></div>
+                  <div class="col-12"><label class="form-label">Terms &amp; Conditions</label><textarea class="form-control" name="termsAndConditions" rows="3" maxlength="1000"></textarea></div>
+                  <div class="col-12"><label class="form-label">Invoice Footer</label><input type="text" class="form-control" name="invoiceFooter" maxlength="255"></div>
+                </div>
+                <div class="mt-3 d-flex justify-content-end">
+                  <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Save Settings</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-4">
+          <div class="sc-card mb-3">
+            <div class="sc-card-head"><h2><i class="bi bi-image me-1 text-primary"></i> Company Logo</h2></div>
+            <div class="sc-card-body text-center">
+              <div id="logoBox" class="mb-3 d-flex align-items-center justify-content-center" style="min-height:120px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px">
+                <span class="text-muted">No logo uploaded</span>
+              </div>
+              <input type="file" class="form-control mb-2" id="logoFile" accept=".png,.jpg,.jpeg,.webp">
+              <button class="btn btn-primary w-100" onclick="uploadLogo()"><i class="bi bi-upload"></i> Upload Logo</button>
+              <div class="form-text text-start">PNG/JPG/WEBP, max 2 MB.</div>
+            </div>
+          </div>
+          <div class="sc-card">
+            <div class="sc-card-body">
+              <a th:href="@{/settings/authorities}" class="btn btn-sc-soft w-100 mb-2"><i class="bi bi-pen"></i> Authorizers &amp; Signatures</a>
+              <a th:href="@{/settings/audit}" class="btn btn-sc-soft w-100"><i class="bi bi-clock-history"></i> Audit Trail</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  const form = document.getElementById('companyForm');
+  document.addEventListener('DOMContentLoaded', async () => {
+    form.addEventListener('submit', save);
+    try {
+      const c = await App.api('/api/settings/company');
+      ['companyName','companyAddress','companyPhone','companyEmail','currency','defaultVatPercent','defaultAitPercent','bankDetails','termsAndConditions','invoiceFooter']
+        .forEach(k => { const el = form.querySelector(`[name=${k}]`); if (el) el.value = c[k] ?? ''; });
+      if (!c.currency) form.querySelector('[name=currency]').value = 'BDT';
+      showLogo(c.logoPath);
+    } catch (e) { App.toast(e.message, 'danger'); }
+  });
+  function showLogo(path) {
+    const box = document.getElementById('logoBox');
+    box.innerHTML = path ? `<img src="/uploads/${path}?t=${Date.now()}" style="max-height:110px;max-width:100%" alt="logo">` : '<span class="text-muted">No logo uploaded</span>';
+  }
+  async function save(e) {
+    e.preventDefault();
+    const data = App.serializeForm(form);
+    data.defaultVatPercent = Number(data.defaultVatPercent || 0);
+    data.defaultAitPercent = Number(data.defaultAitPercent || 0);
+    try {
+      await App.api('/api/settings/company', { method: 'PUT', body: data });
+      App.toast('Settings saved.', 'success');
+    } catch (err) { App.showFieldErrors(form, err); }
+  }
+  async function uploadLogo() {
+    const fi = document.getElementById('logoFile');
+    if (!fi.files.length) { App.toast('Please choose a logo file.', 'warning'); return; }
+    const fd = new FormData(); fd.append('file', fi.files[0]);
+    try {
+      const c = await App.api('/api/settings/logo', { method: 'POST', body: fd });
+      showLogo(c.logoPath); App.toast('Logo uploaded.', 'success'); fi.value = '';
+    } catch (e) { App.toast(e.message, 'danger'); }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Delivery challans generated from bills')}"></div>
+    <main class="sc-content">
+      <div class="sc-card mb-3">
+        <div class="sc-card-body">
+          <div class="sc-filter-bar">
+            <div class="form-group flex-grow-1" style="max-width:300px">
+              <label class="form-label">Search</label>
+              <input type="text" class="form-control" id="fSearch" placeholder="Challan no, party, bill no...">
+            </div>
+            <div class="form-group"><label class="form-label">From</label><input type="date" class="form-control" id="fFrom"></div>
+            <div class="form-group"><label class="form-label">To</label><input type="date" class="form-control" id="fTo"></div>
+            <button class="btn btn-primary" onclick="loadList(0)"><i class="bi bi-search"></i> Filter</button>
+          </div>
+        </div>
+      </div>
+      <div class="sc-card">
+        <div class="table-responsive"><table class="sc-table">
+          <thead><tr><th>Challan No</th><th>Date</th><th>Party</th><th>Bill No</th><th>Status</th><th>Received By</th><th class="text-end">Actions</th></tr></thead>
+          <tbody id="tbody"><tr><td colspan="7" class="sc-loading">Loading...</td></tr></tbody>
+        </table></div>
+        <div class="p-2 border-top" id="pager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  let currentPage = 0;
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('fSearch').addEventListener('keyup', App.debounce(() => loadList(0), 350));
+    ['fFrom','fTo'].forEach(id => document.getElementById(id).addEventListener('change', () => loadList(0)));
+    loadList(0);
+  });
+  async function loadList(page) {
+    currentPage = page;
+    const tbody = document.getElementById('tbody');
+    tbody.innerHTML = '<tr><td colspan="7" class="sc-loading">Loading...</td></tr>';
+    try {
+      const res = await App.api('/api/bills/challans' + App.qs({
+        search: document.getElementById('fSearch').value,
+        from: document.getElementById('fFrom').value, to: document.getElementById('fTo').value, page, size: 10
+      }));
+      tbody.innerHTML = res.content.length ? res.content.map(c => `<tr>
+        <td class="fw-semibold">${App.escapeHtml(c.challanNo)}</td>
+        <td>${App.formatDate(c.challanDate)}</td>
+        <td>${App.escapeHtml(c.partyName)}</td>
+        <td style="font-size:.8rem">${c.billNo ? `<a href="/bills/${c.billId}">${App.escapeHtml(c.billNo)}</a>` : '—'}</td>
+        <td>${App.statusPill(c.status)}</td>
+        <td>${App.escapeHtml(c.receivedBy || '—')}</td>
+        <td class="text-end"><a href="/challans/${c.id}" target="_blank" class="btn btn-sm btn-light btn-icon" title="Print"><i class="bi bi-printer"></i></a></td>
+      </tr>`).join('') : '<tr><td colspan="7" class="sc-empty"><i class="bi bi-truck"></i>No challans found</td></tr>';
+      App.renderPagination('pager', res, loadList);
+    } catch (e) { tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center p-3">${App.escapeHtml(e.message)}</td></tr>`; }
+  }
+</script>
+</body>
+</html>

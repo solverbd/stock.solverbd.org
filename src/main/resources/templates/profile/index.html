@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Your account details and password')}"></div>
+    <main class="sc-content">
+      <div class="row g-3">
+        <div class="col-lg-5">
+          <div class="sc-card">
+            <div class="sc-card-body text-center">
+              <div class="sc-avatar mx-auto mb-2" style="width:72px;height:72px;font-size:1.7rem" th:text="${#strings.toUpperCase(#strings.substring(profile.username,0,1))}">A</div>
+              <h5 class="fw-bold mb-1" th:text="${profile.fullName}">User Name</h5>
+              <div class="text-muted mb-2" th:text="${profile.roleName}">Role</div>
+              <div class="table-responsive text-start mt-3">
+                <table class="table table-sm mb-0" style="font-size:.85rem">
+                  <tr><td class="text-muted">Username</td><td class="fw-semibold" th:text="${profile.username}">-</td></tr>
+                  <tr><td class="text-muted">User code</td><td class="fw-semibold" th:text="${profile.userCode}">-</td></tr>
+                  <tr><td class="text-muted">Email</td><td class="fw-semibold" th:text="${profile.email}">-</td></tr>
+                  <tr><td class="text-muted">Phone</td><td class="fw-semibold" th:text="${profile.phone} ?: '—'">-</td></tr>
+                  <tr><td class="text-muted">Last login</td><td class="fw-semibold" th:text="${profile.lastLoginAt != null ? #temporals.format(profile.lastLoginAt,'dd MMM yyyy HH:mm') : '—'}">-</td></tr>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-7">
+          <div class="sc-card">
+            <div class="sc-card-head"><h2><i class="bi bi-key me-1 text-primary"></i> Change Password</h2></div>
+            <div class="sc-card-body">
+              <form id="pwdForm" onsubmit="return savePwd(event)">
+                <div class="mb-3">
+                  <label class="form-label">Current Password</label>
+                  <input type="password" class="form-control" name="currentPassword" required>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">New Password</label>
+                    <input type="password" class="form-control" name="newPassword" minlength="8" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label">Confirm New Password</label>
+                    <input type="password" class="form-control" name="confirmPassword" minlength="8" required>
+                  </div>
+                </div>
+                <div class="text-muted mt-2" style="font-size:.76rem">Minimum 8 characters. Use a mix of letters, digits and symbols.</div>
+                <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check2"></i> Update Password</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script>
+  async function savePwd(e) {
+    e.preventDefault();
+    const form = e.target;
+    const data = App.serializeForm(form);
+    if (data.newPassword !== data.confirmPassword) {
+      App.toast('New password and confirmation do not match.', 'danger');
+      return false;
+    }
+    try {
+      await App.api('/api/users/change-password', { method: 'POST', body: data });
+      App.toast('Password updated successfully.', 'success');
+      form.reset();
+    } catch (err) {
+      App.showFieldErrors(form, err);
+    }
+    return false;
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+
+<!-- ============ HEAD ============ -->
+<head th:fragment="head(title)">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="_csrf" th:content="${_csrf?.token}">
+  <meta name="_csrf_header" th:content="${_csrf?.headerName}">
+  <title th:text="${title} + ' • Solver Bill & Challan'">Solver Bill & Challan</title>
+  <link rel="stylesheet" th:href="@{/vendor/bootstrap/bootstrap.min.css}">
+  <link rel="stylesheet" th:href="@{/vendor/bootstrap-icons/bootstrap-icons.min.css}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+
+<!-- ============ SIDEBAR ============ -->
+<aside th:fragment="sidebar" class="sc-sidebar" id="scSidebar">
+  <div class="sc-brand">
+    <div class="sc-brand-logo"><i class="bi bi-receipt-cutoff"></i></div>
+    <div>
+      Solver Billing
+      <small>Bill • Challan • Accounts</small>
+    </div>
+  </div>
+  <nav class="sc-nav">
+    <th:block sec:authorize="hasAuthority('dashboard.view')">
+      <div class="sc-nav-label">Overview</div>
+      <a th:href="@{/dashboard}" th:classappend="${activeMenu == 'dashboard'} ? 'active' : ''">
+        <i class="bi bi-speedometer2"></i> Dashboard
+      </a>
+    </th:block>
+
+    <th:block sec:authorize="hasAnyAuthority('quotations.manage','work_orders.manage','bills.manage','money_receipts.manage','sales_returns.manage')">
+      <div class="sc-nav-label">Sales &amp; Billing</div>
+      <a th:href="@{/quotations}" th:classappend="${activeMenu == 'quotations'} ? 'active' : ''" sec:authorize="hasAuthority('quotations.manage')">
+        <i class="bi bi-file-earmark-text"></i> Quotations
+      </a>
+      <a th:href="@{/work-orders}" th:classappend="${activeMenu == 'work-orders'} ? 'active' : ''" sec:authorize="hasAuthority('work_orders.manage')">
+        <i class="bi bi-clipboard-check"></i> Work Orders
+      </a>
+      <a th:href="@{/bills}" th:classappend="${activeMenu == 'bills'} ? 'active' : ''" sec:authorize="hasAuthority('bills.manage')">
+        <i class="bi bi-receipt"></i> Bills
+      </a>
+      <a th:href="@{/challans}" th:classappend="${activeMenu == 'challans'} ? 'active' : ''" sec:authorize="hasAuthority('bills.manage')">
+        <i class="bi bi-truck"></i> Challans
+      </a>
+      <a th:href="@{/money-receipts}" th:classappend="${activeMenu == 'money-receipts'} ? 'active' : ''" sec:authorize="hasAuthority('money_receipts.manage')">
+        <i class="bi bi-wallet2"></i> Money Receipts
+      </a>
+      <a th:href="@{/sales-returns}" th:classappend="${activeMenu == 'sales-returns'} ? 'active' : ''" sec:authorize="hasAuthority('sales_returns.manage')">
+        <i class="bi bi-arrow-return-left"></i> Sales Returns
+      </a>
+    </th:block>
+
+    <th:block sec:authorize="hasAnyAuthority('parties.manage','suppliers.manage','products.manage','parcels.manage','parcel_returns.manage')">
+      <div class="sc-nav-label">Inventory &amp; Parties</div>
+      <a th:href="@{/parties}" th:classappend="${activeMenu == 'parties'} ? 'active' : ''" sec:authorize="hasAuthority('parties.manage')">
+        <i class="bi bi-people"></i> Parties
+      </a>
+      <a th:href="@{/suppliers}" th:classappend="${activeMenu == 'suppliers'} ? 'active' : ''" sec:authorize="hasAuthority('suppliers.manage')">
+        <i class="bi bi-shop"></i> Suppliers
+      </a>
+      <a th:href="@{/products}" th:classappend="${activeMenu == 'products'} ? 'active' : ''" sec:authorize="hasAuthority('products.manage')">
+        <i class="bi bi-box-seam"></i> Products
+      </a>
+      <a th:href="@{/parcels}" th:classappend="${activeMenu == 'parcels'} ? 'active' : ''" sec:authorize="hasAuthority('parcels.manage')">
+        <i class="bi bi-boxes"></i> Parcels
+      </a>
+      <a th:href="@{/parcel-returns}" th:classappend="${activeMenu == 'parcel-returns'} ? 'active' : ''" sec:authorize="hasAuthority('parcel_returns.manage')">
+        <i class="bi bi-arrow-counterclockwise"></i> Parcel Returns
+      </a>
+    </th:block>
+
+    <th:block sec:authorize="hasAnyAuthority('reports.view','settings.manage','authorizations.manage','users.manage','roles.manage')">
+      <div class="sc-nav-label">Administration</div>
+      <a th:href="@{/reports}" th:classappend="${activeMenu == 'reports'} ? 'active' : ''" sec:authorize="hasAuthority('reports.view')">
+        <i class="bi bi-bar-chart-line"></i> Reports
+      </a>
+      <a th:href="@{/settings}" th:classappend="${activeMenu == 'settings'} ? 'active' : ''" sec:authorize="hasAuthority('settings.manage')">
+        <i class="bi bi-gear"></i> Company Settings
+      </a>
+      <a th:href="@{/settings/authorities}" th:classappend="${activeMenu == 'settings-authorities'} ? 'active' : ''" sec:authorize="hasAuthority('authorizations.manage')">
+        <i class="bi bi-pen"></i> Authorizers &amp; Signatures
+      </a>
+      <a th:href="@{/settings/audit}" th:classappend="${activeMenu == 'settings-audit'} ? 'active' : ''" sec:authorize="hasAuthority('settings.manage')">
+        <i class="bi bi-clock-history"></i> Audit Trail
+      </a>
+      <a th:href="@{/users}" th:classappend="${activeMenu == 'users'} ? 'active' : ''" sec:authorize="hasAuthority('users.manage')">
+        <i class="bi bi-person-badge"></i> Users
+      </a>
+      <a th:href="@{/roles}" th:classappend="${activeMenu == 'roles'} ? 'active' : ''" sec:authorize="hasAuthority('roles.manage')">
+        <i class="bi bi-shield-lock"></i> Roles &amp; Permissions
+      </a>
+    </th:block>
+
+    <div class="sc-nav-label">Account</div>
+    <a th:href="@{/profile}" th:classappend="${activeMenu == 'profile'} ? 'active' : ''">
+      <i class="bi bi-person-circle"></i> My Profile
+    </a>
+    <a href="#" onclick="event.preventDefault(); document.getElementById('scLogoutForm').submit();">
+      <i class="bi bi-box-arrow-right"></i> Sign Out
+    </a>
+    <form id="scLogoutForm" th:action="@{/logout}" method="post" class="d-none"></form>
+  </nav>
+</aside>
+
+<!-- ============ TOPBAR ============ -->
+<header th:fragment="topbar(title, subtitle)" class="sc-topbar">
+  <div class="d-flex align-items-center gap-2">
+    <button class="sc-burger" id="scBurger" type="button" aria-label="Menu"><i class="bi bi-list"></i></button>
+    <div>
+      <h1 th:text="${title}">Page</h1>
+      <div class="sc-sub" th:text="${subtitle} ?: 'Solver Bill & Challan Management'">Subtitle</div>
+    </div>
+  </div>
+  <div class="d-flex align-items-center gap-3">
+    <span class="d-none d-md-inline text-muted" style="font-size:.8rem" th:text="${#temporals.format(#temporals.createNow(), 'dd MMM yyyy')}">Date</span>
+    <div class="d-flex align-items-center gap-2">
+      <div class="sc-avatar" th:text="${#strings.toUpperCase(#strings.substring(#authentication.principal.username, 0, 1))}">A</div>
+      <div class="d-none d-md-block" style="line-height:1.15">
+        <div style="font-size:.82rem;font-weight:700" th:text="${#authentication.principal.fullName}">User</div>
+        <div style="font-size:.7rem;color:#94a3b8" th:text="${#authentication.principal.role != null ? #authentication.principal.role.name : #authentication.principal.roleCode}">Role</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ SCRIPTS ============ -->
+<th:block th:fragment="scripts">
+  <script th:src="@{/vendor/bootstrap/bootstrap.bundle.min.js}"></script>
+  <script th:src="@{/js/app.js}"></script>
+</th:block>
+
+</body>
+</html>

@@ -9,3 +9,16 @@ Homestead.json
 Homestead.yaml
 npm-debug.log
 yarn-error.log
+
+# ---- Java / Spring Boot build & runtime artifacts ----
+/out
+/out-test
+/target
+/data
+/uploads
+/boot.log
+/build
+
+# ---- Generated download archives / python caches ----
+/*.zip
+__pycache__/

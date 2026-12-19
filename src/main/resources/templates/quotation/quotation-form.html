@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body>
+<div class="sc-shell">
+  <div th:replace="~{fragments/layout :: sidebar}"></div>
+  <div class="sc-main">
+    <div th:replace="~{fragments/layout :: topbar(${pageTitle}, 'Build a quotation with line items and VAT')}"></div>
+    <main class="sc-content">
+      <form id="quotationForm">
+        <div class="sc-card mb-3">
+          <div class="sc-card-head">
+            <h2><i class="bi bi-file-earmark-text me-1 text-primary"></i> Quotation Details</h2>
+            <a th:href="@{/quotations}" class="btn btn-sm btn-sc-soft"><i class="bi bi-arrow-left"></i> Back</a>
+          </div>
+          <div class="sc-card-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label">Party *</label>
+                <select class="form-select" name="partyId" id="partySelect" required></select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">Date</label>
+                <input type="date" class="form-control" name="quotationDate">
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">Valid Until</label>
+                <input type="date" class="form-control" name="validUntil">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Subject</label>
+                <input type="text" class="form-control" name="subject" maxlength="200" placeholder="e.g. Repair of machinery parts">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">VAT Type</label>
+                <select class="form-select" name="vatType" id="vatType">
+                  <option value="NONE">No VAT</option>
+                  <option value="VAT_ON_TOTAL">VAT on total</option>
+                  <option value="VAT_ON_PRODUCT">VAT included in price</option>
+                </select>
+              </div>
+              <div class="col-md-2">
+                <label class="form-label">VAT %</label>
+                <input type="number" step="0.01" min="0" class="form-control" name="vatPercent" id="vatPercent" value="0">
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Authorized By</label>
+                <select class="form-select" name="authorizedById" id="authoritySelect"><option value="">— None —</option></select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Notes</label>
+                <input type="text" class="form-control" name="notes" maxlength="1000">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sc-card mb-3">
+          <div class="sc-card-head">
+            <h2><i class="bi bi-list-ul me-1 text-primary"></i> Line Items</h2>
+            <button type="button" class="btn btn-sm btn-primary" id="addLineBtn"><i class="bi bi-plus-lg"></i> Add Line</button>
+          </div>
+          <div class="table-responsive">
+            <table class="table sc-table sc-lines mb-0">
+              <thead><tr>
+                <th>Product / Description</th><th>Unit</th><th class="text-end">Qty</th>
+                <th class="text-end">Unit Price</th><th class="text-end">Discount</th><th class="text-end">Total</th><th></th>
+              </tr></thead>
+              <tbody id="linesBody"></tbody>
+            </table>
+          </div>
+          <div class="sc-card-body border-top">
+            <div class="row justify-content-end">
+              <div class="col-md-4">
+                <div class="sc-total-box">
+                  <div class="sc-total-row"><span>Subtotal</span><strong id="tSubtotal">0.00</strong></div>
+                  <div class="sc-total-row"><span>Discount</span><strong id="tDiscount">0.00</strong></div>
+                  <div class="sc-total-row"><span>VAT</span><strong id="tVat">0.00</strong></div>
+                  <div class="sc-total-row grand"><span>Grand Total</span><span id="tGrand">0.00</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+          <a th:href="@{/quotations}" class="btn btn-light">Cancel</a>
+          <button type="submit" class="btn btn-primary btn-lg"><i class="bi bi-check2-circle"></i> Save Quotation</button>
+        </div>
+      </form>
+    </main>
+  </div>
+</div>
+<th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+<script th:src="@{/js/line-editor.js}"></script>
+<script th:inline="javascript">
+  const QUOTATION_ID = /*[[${quotationId}]]*/ null;
+</script>
+<script>
+  let editor;
+  document.addEventListener('DOMContentLoaded', async () => {
+    document.getElementById('quotationForm').addEventListener('submit', save);
+    try {
+      const [parties, products, authorities] = await Promise.all([
+        App.api('/api/parties/options'), App.api('/api/products/options'), App.api('/api/settings/authorities/options')
+      ]);
+      document.getElementById('partySelect').innerHTML = '<option value="">Select party...</option>' +
+        parties.map(p => `<option value="${p.id}">${App.escapeHtml(p.name)} (${App.escapeHtml(p.code)})</option>`).join('');
+      document.getElementById('authoritySelect').innerHTML += authorities.map(a =>
+        `<option value="${a.id}">${App.escapeHtml(a.name)}${a.designation ? ' — ' + App.escapeHtml(a.designation) : ''}</option>`).join('');
+      editor = new LineEditor({ tbodyId: 'linesBody', addButtonId: 'addLineBtn', products, onChange: recalc });
+    } catch (e) { App.toast(e.message, 'danger'); }
+    document.getElementById('vatType').addEventListener('change', recalc);
+    document.getElementById('vatPercent').addEventListener('input', recalc);
+    if (QUOTATION_ID) {
+      try {
+        const q = await App.api('/api/quotations/' + QUOTATION_ID);
+        const f = document.getElementById('quotationForm');
+        f.querySelector('[name=partyId]').value = q.partyId;
+        f.querySelector('[name=quotationDate]').value = q.quotationDate || '';
+        f.querySelector('[name=validUntil]').value = q.validUntil || '';
+        f.querySelector('[name=subject]').value = q.subject || '';
+        f.querySelector('[name=vatType]').value = q.vatType || 'NONE';
+        f.querySelector('[name=vatPercent]').value = q.vatPercent ?? 0;
+        f.querySelector('[name=authorizedById]').value = q.authorizedById || '';
+        f.querySelector('[name=notes]').value = q.notes || '';
+        editor.load((q.items || []).map(i => ({
+          productId: i.productId, description: i.description, unit: i.unit,
+          quantity: i.quantity, unitPrice: i.unitPrice, discount: i.discount
+        })));
+        recalc();
+      } catch (e) { App.toast(e.message, 'danger'); }
+    } else if (editor) {
+      editor.addLine();
+      document.getElementById('fDate') && (document.getElementById('fDate').value = App.todayIso());
+      document.querySelector('[name=quotationDate]').value = App.todayIso();
+    }
+  });
+
+  let lastCalc = { subtotal: 0, discount: 0, net: 0 };
+  function recalc(calc) {
+    if (calc) lastCalc = calc;
+    const vatType = document.getElementById('vatType').value;
+    const vatPercent = Number(document.getElementById('vatPercent').value || 0);
+    const t = computeTotals(lastCalc.net, vatType, vatPercent, 0);
+    document.getElementById('tSubtotal').textContent = App.formatMoney(lastCalc.subtotal);
+    document.getElementById('tDiscount').textContent = App.formatMoney(lastCalc.discount);
+    document.getElementById('tVat').textContent = App.formatMoney(t.vat);
+    document.getElementById('tGrand').textContent = App.formatMoney(t.total);
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    const f = e.target;
+    if (!editor) return;
+    const items = editor.collect();
+    if (!items.length) { App.toast('Please add at least one line item.', 'warning'); return; }
+    const raw = App.serializeForm(f);
+    const body = {
+      partyId: Number(raw.partyId),
+      quotationDate: raw.quotationDate || null,
+      validUntil: raw.validUntil || null,
+      subject: raw.subject || null,
+      vatType: raw.vatType,
+      vatPercent: Number(raw.vatPercent || 0),
+      authorizedById: raw.authorizedById ? Number(raw.authorizedById) : null,
+      notes: raw.notes || null,
+      items
+    };
+    try {
+      let saved;
+      if (QUOTATION_ID) saved = await App.api('/api/quotations/' + QUOTATION_ID, { method: 'PUT', body });
+      else saved = await App.api('/api/quotations', { method: 'POST', body });
+      App.toast('Quotation saved.', 'success');
+      setTimeout(() => window.location.href = '/quotations/' + saved.id, 400);
+    } catch (err) { App.showFieldErrors(f, err); }
+  }
+</script>
+</body>
+</html>
