@@ -1,0 +1,66 @@
+@import url(https://fonts.googleapis.com/css?family=Montserrat);
+.registation_form {
+    box-shadow: 0 0 20px 0 rgba(0, 0, 0, 0.2), 0 5px 5px 0 rgba(0, 0, 0, 0.24);
+    background: #FFFFFF;
+}
+
+.registation_form:hover {
+    transition: all 0.3s cubic-bezier(.25, .8, .25, 1);
+}
+
+.
+/*inputs*/
+
+#registation_form input,
+#registation_form textarea {
+    padding: 15px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    margin-bottom: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    font-family: montserrat;
+    color: #2C3E50;
+    font-size: 13px;
+}
+
+.from-group label {
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.form-control {
+    border-radius: 0!important;
+    border-color: 1px solid #ccc!important;
+    font-weight: bold;
+    font-size: 12px;
+    color: #000;
+}
+
+.form-control:focus {
+    border: 1px solid #000!important;
+    background: #fafafa;
+}
+
+.row {
+    margin-bottom: 10px;
+}
+/**/
+
+/* $table->integer('doctor_id');
+$table->string('first_name',60)->nullable();
+$table->string('last_name',60)->nullable();
+$table->string('father_name',60)->nullable();
+$table->string('mother_name',60)->nullable();
+//$table->bigInteger('nid_number',60)->nullable();
+//$table->date('birth_date',100)->nullable();
+$table->string('country',60)->nullable();
+$table->string('city',60)->nullable();
+$table->string('state',100)->nullable();
+$table->string('street_no',60)->nullable();
+$table->integer('postal_code',60)->nullable();
+$table->string('email',60)->nullable();
+$table->string('password',100)->nullable();
+$table->string('mobile',15)->nullable();
+$table->string('mobile_number_2',15)->nullable();
+$table->string('nid_picture',255)->nullable(); */

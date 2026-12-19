@@ -1,0 +1,68 @@
+ .app-content {
+       margin-top: 30px!important; 
+    }
+		.control-label{
+			font-weight: 600;
+		}
+		.form-control{
+			border-radius: 0!important;
+		}
+		.help-block{
+			font-size: 14px;
+			font-weight: 600;
+			color: red;
+		}
+.container {
+  position: relative;
+  width: 100%;
+  max-width: 150px;
+
+}
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  width: 100%;
+  border-radius: 50%;
+  opacity: 0;
+  transition: .3s ease;
+}
+
+.container:hover .overlay {
+  opacity: 1;
+}
+.overlay .icon {
+  color: #ccc;
+  position: absolute;
+  top: 50%;
+  left: 49%;
+  transform: translate(-50%, -50%);
+  -ms-transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.fa-cart-plus{
+  font-size:24px;
+  color: #fff;
+  border: 2px solid #ccc;
+  border-radius:50%;
+  padding:10px;
+  background-color:#333;
+}
+.fa-cart-plus:hover {
+  color: #fff;
+    border: 2px solid #fff;
+}
+.overlay .icon {
+    font-size: 24px;
+    color: #fff;
+    opacity: 1;
+}

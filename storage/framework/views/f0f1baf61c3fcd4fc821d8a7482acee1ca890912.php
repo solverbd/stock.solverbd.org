@@ -1,0 +1,211 @@
+
+
+<?php $__env->startSection('title', 'Report | Month Wise Spare Parts Report Print'); ?>
+
+<?php $__env->startPush('css'); ?>
+  
+   <style>
+      .page{        
+        /*width: 21cm;
+        height: 37cm;*/
+        padding-left: 1cm;
+        border-radius: 5px;
+        background: white;
+        box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
+        margin: 0 auto;      
+      }
+
+    
+      @page  {
+        size: A4;
+        margin: 0;
+      }
+
+      @media  print {
+        .page {
+          margin: 0;
+          border: initial;
+          border-radius: initial;
+          width: initial;
+          min-height: initial;
+          box-shadow: initial;
+          background: initial;
+          page-break-after: always;
+        }
+      }
+    </style>
+
+<?php $__env->stopPush(); ?>
+
+<?php $__env->startSection('search'); ?>
+  
+<?php $__env->stopSection(); ?>
+
+<?php $__env->startSection('breadcrumb'); ?>
+  <div class="app-title">
+    <div>
+      <h1><i class="fa fa-th-list"></i> Month Wise Spare Parts Report Print </h1>
+    </div>
+    <ul class="app-breadcrumb breadcrumb">
+      <li class="breadcrumb-item"><i class="fa fa-home fa-lg"></i></li>
+      <li class="breadcrumb-item"><a href="<?php echo e(route('.')); ?>">Home</a></li>
+      <li class="breadcrumb-item"><a href="<?php echo e(route('report.bill_report')); ?>">Stock report</a></li>
+      <li class="breadcrumb-item active">Month Wise Spare Parts Report Print</li>
+    </ul>
+   
+  </div>
+<?php $__env->stopSection(); ?>
+
+<?php $__env->startSection('content'); ?>
+    <?php
+      $net_total_purchase = 0;
+      $net_total_qty = 0;
+      $net_total_bill = 0;
+      $net_total_discount = 0;
+      $net_total_vat = 0;
+      $net_vat_deduct = 0;
+      $net_bad_debt = 0;
+      $net_total_received = 0;
+      $net_total_due = 0;
+      $net_total_sale = 0;
+      $net_total_profit = 0;
+    ?>
+
+    <div class="page">
+      <div class="col-md-12 mt-5" id="page" >
+        <h2 class="text-center">
+          <span style="border-bottom: 1px solid" >Month Wise Spare Parts Sales Report</span>
+        </h2>
+        <h6 class="text-right" >Report Print Date: <?php echo e(date('F d, Y')); ?></h6>
+
+        <table class="table table-hover table-bordered border-dark  ">
+          <thead class="text-center" >       
+            <th class="align-middle text-center px-0" >Month</th>              
+            <th class="align-middle text-center px-0" >Total Sell Item</th>
+            <th class="align-middle text-center px-0" >Total Purchase Amount</th>
+            <th class="align-middle text-center px-0" >Total Sale Amount</th>   
+            <th class="align-middle text-center px-0" >Total Vat</th>   
+            <th class="align-middle text-center px-0" >Total Vat Deduct</th>   
+            <th class="align-middle text-center px-0" >Total Bad debt</th>   
+            <th class="align-middle text-center px-0" >Total Received</th>   
+            <th class="align-middle text-center px-0" >Total Due</th>   
+            <th class="align-middle text-center px-0" >Total Profit</th>   
+          </thead>
+          <tbody class="all_data">
+            <?php $__currentLoopData = $bill; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $ky=>$data): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>            
+              <?php
+                $total_qty = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('qty');
+                $job_qty = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->where('product_unit','job')->sum('qty');
+                $return_qty = App\Model\Product_sale_return_view::where('company_id', $company_id)->where('bill_month_date', $data->date)->where('bill_type', 'new_bill')->sum('qty');
+
+                $total_purchase = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('total_actual_price');
+                $job_purchase = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->where('product_unit','job')->sum('total_actual_price');
+                
+                $return_purchase = App\Model\Product_sale_return_view::where('company_id', $company_id)->where('bill_month_date', $data->date)->where('bill_type', 'new_bill')->sum('actual_price');
+
+                $total_sale = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('total_sell_price');
+                $job_sale = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->where('product_unit','job')->sum('total_sell_price');
+
+                $return_sale = App\Model\Product_sale_return_view::where('company_id', $company_id)->where('bill_month_date', $data->date)->where('bill_type', 'new_bill')->sum('sell_price');
+                // $job_sale = App\Model\Product_sale_return_view::where('company_id', $company_id)->where('bill_month_date', $data->date)->where('bill_type', 'new_bill')->where('product_unit','job')->sum('sell_price');
+
+                // $total_discount = App\Model\Bill_master::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('discount');
+
+                $total_vat = App\Model\Bill_master::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('vat_amount');
+
+                $vat_deduct = App\Model\Bill_master::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('vat_deduct');
+
+                $bad_debt = App\Model\Bill_master::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('bad_debt');
+
+                $total_received = App\Model\Bill_master::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('paid_amount');
+                $job_received = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->where('product_unit','job')->where('paid_amount','>',0)->sum('total_sell_price');
+
+                $total_due = App\Model\Bill_master::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->sum('due_amount');
+
+                $job_due = App\Model\Product_sale_view::where('company_id', $company_id)->where('date', $data->date)->where('bill_type', 'new_bill')->where('due_amount','>',0)->where('product_unit','job')->sum('total_sell_price');
+
+                // $total_sale = ($total_bill - $total_vat);
+                $total_qty = $total_qty - ($return_qty + $job_qty);
+                $total_sale = $total_sale - ($return_sale + $job_sale);
+                $total_purchase = $total_purchase - ($return_purchase + $job_purchase);
+
+                $total_profit = ($total_sale - $total_purchase);
+
+                $net_total_purchase += $total_purchase;
+                $net_total_qty += $total_qty;
+                // $net_total_bill += $total_bill;
+                // $net_total_discount += $total_discount;
+                $net_total_vat += $total_vat;
+                $net_vat_deduct += $vat_deduct;
+                $net_bad_debt += $bad_debt;
+                $net_total_received += $total_received - $job_received;
+                $net_total_due += $total_due - $job_due;
+                $net_total_sale += $total_sale;
+                $net_total_profit += $total_profit;
+
+              ?>
+              <tr>
+                  <td class="text-center px-0"><?php echo e($data->created_at->format('F, Y')); ?></td>
+                  <td class="text-right px-0" ><?php echo e(number_format($total_qty)); ?></td>
+                  <td class="text-right px-0" ><?php echo e(number_format($total_purchase,2)); ?></td>
+                  <td  class="text-right px-0" ><?php echo e(number_format($total_sale,2)); ?></td>
+                  <td  class="text-right px-0" ><?php echo e(number_format($total_vat,2)); ?></td>
+                  <td  class="text-right px-0" ><?php echo e(number_format($vat_deduct,2)); ?></td>
+                  <td  class="text-right px-0" ><?php echo e(number_format($bad_debt,2)); ?></td>
+                  <td  class="text-right px-0" ><?php echo e(number_format($total_received,2)); ?></td>
+                  <td  class="text-right" ><?php echo e(number_format($total_due,2)); ?></td>
+                  <td  class="text-right" ><?php echo e(number_format($total_profit,2)); ?></td>               
+              </tr>
+                        
+            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?> 
+            <tr class="font-weight-bold" >
+              <td colspan="1" class="px-0" >Net Total</td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_qty)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_purchase,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_sale,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_vat,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_vat_deduct,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_bad_debt,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_received,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_due,2)); ?> </td>
+              <td class="text-right px-0" ><?php echo e(number_format($net_total_profit,2)); ?> </td>
+            </tr>          
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+
+  
+    
+
+<?php $__env->stopSection(); ?>
+
+<?php $__env->startPush('js'); ?>
+   <!-- Jquery DataTable Plugin Js -->
+
+
+    <script src="<?php echo e(asset('/js/print.min.js')); ?>"></script>
+    
+  <script>
+
+
+      jQuery(document).bind("keyup keydown", function(e){
+          if(e.ctrlKey && e.keyCode == 80){
+            alert('Please click print button for print');
+            return false;
+          }
+      });
+
+      $(".page").show();
+      window.print();
+
+      
+      // window.onafterprint = function(){                   
+      //  window.close();          
+      // }
+      
+  </script>
+
+<?php $__env->stopPush(); ?>
+<?php echo $__env->make('layouts.master', \Illuminate\Support\Arr::except(get_defined_vars(), ['__data', '__path']))->render(); ?><?php /**PATH /home/eix5r7eantpt/public_html/stock.solverbd.org/resources/views/report/profit_month_wise_print.blade.php ENDPATH**/ ?>
